@@ -562,6 +562,14 @@
         }
 
         function disposeThreePreview() {
+            // Если открыт отдельный фоторендер, освобождаем его GPU-ресурсы до удаления сцены.
+            try {
+                if (typeof window.stopDobryPhotoRender === 'function') {
+                    window.stopDobryPhotoRender(false);
+                }
+            } catch (photoDisposeError) {}
+            window.DMPhotoBridge = null;
+            window.DMPhotoModeActive = false;
             if (_threeAnim) {
                 cancelAnimationFrame(_threeAnim);
                 _threeAnim = null;
@@ -877,27 +885,19 @@
             }
             renderer.setSize(W, H);
             // стартовые значения; адаптация в animate (этап 5)
-            // Повышенная детализация: на ПК рендерим до 1.75 DPR,
-            // а встроенный FPS-контроллер ниже автоматически снизит качество при нагрузке.
             let _dprTarget = isMobile3d
                 ? 1.0
-                : Math.min(window.devicePixelRatio || 1, 1.75);
+                : Math.min(window.devicePixelRatio || 1, 1.5);
             renderer.setPixelRatio(_dprTarget);
-            // Тени оставляем выключенными: в этой сцене много локальных источников,
-            // полноценный shadow-pass резко просаживает FPS. Объём создают PBR-материалы и AO.
+            // Тени отключены полностью (ТЗ: shadow-pass мёртвый, съедает FPS)
             renderer.shadowMap.enabled = false;
             renderer.setClearColor(0x1a1a1a, 1);
-            // Корректная передача цвета и физически более предсказуемая экспозиция.
             if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
-            if (renderer.outputColorSpace !== undefined && THREE.SRGBColorSpace) {
-                renderer.outputColorSpace = THREE.SRGBColorSpace;
-            }
-            // PBR-свет: физически корректное затухание локальных источников.
-            // Проверка свойства нужна для совместимости со старыми сборками Three.js.
-            // ACES сохраняет детали в ярких светильниках и светлых участках потолка.
-            if (THREE.ACESFilmicToneMapping !== undefined) {
+            if (renderer.outputColorSpace !== undefined) renderer.outputColorSpace = THREE.SRGBColorSpace;
+            // Тонмаппинг: светящиеся полосы и споты перестают «выгорать» в белое
+            if (THREE.ACESFilmicToneMapping) {
                 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-                renderer.toneMappingExposure = 1.08;
+                renderer.toneMappingExposure = 1.28;
             }
             try {
                 _maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1);
@@ -2375,10 +2375,8 @@
             }
 
             // Дневной общий свет (для режима Ночь гасим)
-            // Мягкий заполняющий свет с тёплым верхом и нейтральными тенями.
-            // Умеренная интенсивность сохраняет контраст, вместо плоской «заливки».
-            const ambientLight = new THREE.AmbientLight(0x85899a, 0.22);
-            const hemiLight = new THREE.HemisphereLight(0xfff3e5, 0x34313a, 0.52);
+            const ambientLight = new THREE.AmbientLight(0x6a6a78, 0.28);
+            const hemiLight = new THREE.HemisphereLight(0xfff0e0, 0x2a2830, 0.42);
             scene.add(ambientLight);
             scene.add(hemiLight);
             const envLights = [
@@ -5700,8 +5698,12 @@ async function captureCeilingPhotoForKP() {
             // Адаптивный DPR (ТЗ P1-5)
             let _fpsAccum = 0, _fpsFrames = 0, _dprLastChange = 0;
             const _dprMin = isMobile3d ? 0.85 : 1.0;
-            const _dprMax = isMobile3d ? 1.0 : Math.min(window.devicePixelRatio || 1, 1.75);
+            const _dprMax = isMobile3d ? 1.0 : Math.min(window.devicePixelRatio || 1, 1.5);
             const animate = () => {
+                if (window.DMPhotoModeActive) {
+                    _threeAnim = null;
+                    return;
+                }
                 _threeAnim = requestAnimationFrame(animate);
                 const now = performance.now();
                 const dt = Math.min(0.05, (now - lastT) / 1000);
@@ -5758,6 +5760,26 @@ async function captureCeilingPhotoForKP() {
                     renderFrame();
                 }
             };
+
+            // Мост для отдельного фоторендера. Основная сцена остаётся на Three.js r128.
+            // Фоторежим получает сериализованный снимок сцены в собственной версии Three.js.
+            window.DMPhotoBridge = {
+                getScene: function () { return scene; },
+                getCamera: function () { return camera; },
+                getHost: function () { return host; },
+                pause: function () {
+                    window.DMPhotoModeActive = true;
+                    if (_threeAnim) {
+                        cancelAnimationFrame(_threeAnim);
+                        _threeAnim = null;
+                    }
+                },
+                resume: function () {
+                    window.DMPhotoModeActive = false;
+                    if (!_threeAnim) animate();
+                }
+            };
+
             // Принудительно выводим первый кадр сразу после сборки сцены.
             // Если постобработка не поддерживается, renderFrame сам переключится на обычный рендер.
             needsRender = true;
