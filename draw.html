@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <script src="https://telegram.org/js/telegram-web-app.js?63"></script>
-    <title>APEX — подбор потолка · 3D-конструктор</title>
+    <title>Dobry_Master — подбор потолка · исправленный 3D · ПРО Замер потолков v20261002kp43</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <style>
@@ -319,25 +319,43 @@
         }
 
 </style>
+
+    <!-- Отдельный современный стек только для статичного фоторендера.
+         Основной редактор остаётся на Three.js r128 без миграции и риска сломать чертёж. -->
+    <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/": "https://cdn.jsdelivr.net/npm/three@0.187.0/",
+        "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+        "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+        "three/examples/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/",
+        "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.15/src/index.js",
+        "three-mesh-bvh/webgpu": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.15/src/webgpu/index.js",
+        "three-gpu-pathtracer/webgpu": "https://cdn.jsdelivr.net/npm/three-gpu-pathtracer@0.0.30/src/webgpu/index.js"
+      }
+    }
+    </script>
+
 </head>
 <body>
 
     <div id="client-welcome" class="dm-overlay" role="dialog" aria-modal="true" aria-labelledby="dm-welcome-title" style="display:flex;">
         <div class="dm-card">
             <div class="dm-welcome-hero">
-                <div class="dm-eyebrow">APEX · НАТЯЖНЫЕ ПОТОЛКИ</div>
-                <h1 id="dm-welcome-title">Покажите, как будет выглядеть ваш потолок</h1>
-                <p>За 5 минут нарисуйте комнату, расставьте свет и отправьте проект мастеру. Точные размеры уточним на замере — сейчас важны форма и освещение.</p>
+                <div class="dm-eyebrow">DOBRY_MASTER · НАТЯЖНЫЕ ПОТОЛКИ</div>
+                <h1 id="dm-welcome-title">Подберите потолок под свою комнату</h1>
+                <p>Соберите свой вариант, посмотрите освещение в 3D и отправьте проект мастеру. Точные размеры можно уточнить при замере.</p>
             </div>
             <div class="dm-body">
-                <button class="dm-choice" type="button" onclick="welcomeStart('quick')"><span class="dm-icon">🎨</span><span><strong>Начать чертёж</strong><small>Готовый шаблон комнаты → плёнка → свет → отправка мастеру.</small></span></button>
-                <button class="dm-choice" type="button" onclick="welcomeStart('plan')"><span class="dm-icon">📐</span><span><strong>У меня есть размеры / план</strong><small>Точная геометрия или фото плана помещения.</small></span></button>
-                <button class="dm-choice dm-secondary" type="button" onclick="openLeadRequest()"><span class="dm-icon">👷</span><span><strong>Сразу вызвать мастера</strong><small>Оставьте контакт — мастер свяжется и приедет на замер.</small></span></button>
-                <button class="dm-choice dm-secondary" type="button" onclick="openClientPortfolio()"><span class="dm-icon">🏡</span><span><strong>Идеи оформления</strong><small>Стили потолка — можно примерить в своей комнате.</small></span></button>
+                <button class="dm-choice" type="button" onclick="welcomeStart('quick')"><span class="dm-icon">✨</span><span><strong>Подобрать потолок</strong><small>Начните с готового шаблона комнаты и настройте материал и свет.</small></span></button>
+                <button class="dm-choice" type="button" onclick="welcomeStart('plan')"><span class="dm-icon">📐</span><span><strong>У меня есть план или размеры</strong><small>Постройте точную геометрию или загрузите фото плана.</small></span></button>
+                <button class="dm-choice dm-secondary" type="button" onclick="openClientPortfolio()"><span class="dm-icon">🏡</span><span><strong>Посмотреть идеи оформления</strong><small>Выберите стиль и попробуйте его в своей комнате.</small></span></button>
+                <button class="dm-choice dm-secondary" type="button" onclick="openLeadRequest()"><span class="dm-icon">👷</span><span><strong>Сразу вызвать мастера</strong><small>Оставьте контакт — бот передаст запрос на связь.</small></span></button>
                 <button class="dm-muted-action" id="dm-resume-btn" type="button" onclick="resumeClientProject()" style="display:none;">↩ Продолжить сохранённый проект</button>
                 <button class="dm-muted-action" id="dm-newproject-btn" type="button" onclick="startNewClientProject()" style="display:none;">＋ Начать новый проект</button>
                 <button class="dm-muted-action" type="button" onclick="closeClientWelcome()">Продолжить без подсказок</button>
-                <div class="dm-note">Чертёж помогает выбрать вариант и получить смету. Финальную стоимость и комплектацию подтверждает мастер после проверки размеров.</div>
+                <div class="dm-note">Предварительная визуализация помогает выбрать вариант, но не заменяет профессиональный замер. Финальную стоимость подтверждает мастер.</div>
             </div>
         </div>
     </div>
@@ -397,11 +415,11 @@
         </div>
     </div>
     <div id="client-progress" aria-label="Этапы проекта">
-        <div class="client-step active" data-client-step="0"><div class="client-step-line"></div>1. Комната</div>
-        <div class="client-step" data-client-step="1"><div class="client-step-line"></div>2. Размеры</div>
-        <div class="client-step" data-client-step="2"><div class="client-step-line"></div>3. Плёнка</div>
-        <div class="client-step" data-client-step="3"><div class="client-step-line"></div>4. Свет</div>
-        <div class="client-step" data-client-step="4"><div class="client-step-line"></div>5. Мастеру</div>
+        <div class="client-step active" data-client-step="0"><div class="client-step-line"></div>Комната</div>
+        <div class="client-step" data-client-step="1"><div class="client-step-line"></div>Размеры</div>
+        <div class="client-step" data-client-step="2"><div class="client-step-line"></div>Потолок</div>
+        <div class="client-step" data-client-step="3"><div class="client-step-line"></div>Свет</div>
+        <div class="client-step" data-client-step="4"><div class="client-step-line"></div>Готово</div>
     </div>
     <div id="toast"></div>
     <div id="canvas-container">
@@ -643,7 +661,7 @@
         <button class="collapse-btn" onclick="togglePanel('results-panel')">✕</button>
         <div class="panel-title" id="results-title">Ваш проект</div>
         <div id="client-project-summary">
-            <div class="dm-summary-top"><span class="dm-summary-title">Сводка проекта</span><span style="font-size:10px;color:#738096;">APEX</span></div>
+            <div class="dm-summary-top"><span class="dm-summary-title">Сводка проекта</span><span style="font-size:10px;color:#738096;">Dobry_Master</span></div>
             <div class="dm-summary-grid"><div class="dm-metric"><b id="dm-total-area">—</b><span>Площадь</span></div><div class="dm-metric"><b id="dm-total-perim">—</b><span>Периметр</span></div><div class="dm-metric"><b id="dm-total-lights">—</b><span>Элементы</span></div></div>
             <div id="dm-project-details" class="dm-summary-note">Завершите первый потолок — здесь появится сводка.</div>
             <div id="dm-price-line" class="dm-price">Стоимость уточнит мастер после проверки проекта.</div>
@@ -662,8 +680,8 @@
             <button type="button" class="btn btn-accent" style="width:100%;padding:12px;font-size:1.05rem;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,0.18);" onclick="showClientPreview('3d')">🏛 Показать в 3D</button>
         </div>
         <div id="client-order-actions">
+            <button type="button" class="btn btn-success" onclick="requestEstimateFromMaster()">✅ Заказать замер / получить смету</button>
             <button class="send-btn" id="send-btn" onclick="sendToBot()">📨 Отправить проект мастеру</button>
-            <button type="button" class="btn btn-success" onclick="requestEstimateFromMaster()">💰 Получить расчёт / вызвать на замер</button>
         </div>
         <button class="copy-btn" id="copy-data-btn" onclick="copyData()">📋 Скопировать данные (отладка)</button>
     </div>
@@ -673,6 +691,7 @@
         <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:#111;color:#fff;z-index:2;">
             <span id="client-preview-title" style="font-weight:bold;font-size:0.95rem;">Превью для клиента</span>
             <div style="display:flex;gap:8px;">
+                <button type="button" class="btn btn-accent" style="padding:6px 9px;font-size:0.72rem;" onclick="startDobryPhotoRender()">✨ Фоторендер</button>
                 <button type="button" class="btn btn-outline" style="padding:6px 10px;color:#fff;border-color:#666;" onclick="downloadClientPreview()">💾 Сохранить</button>
                 <button type="button" class="btn btn-success" style="padding:6px 10px;" onclick="closeClientPreview()">✕ Закрыть</button>
             </div>
@@ -4082,7 +4101,7 @@
                     window._lastSavedCeilingToken = window._ceilingSessionToken || 0;
                     showToast(
                         'Сохранено потолков: ' + completedCeilings.length +
-                        '. Можно «➕ Добавить ещё потолок» или «📨 Отправить проект мастеру».',
+                        '. Можно «➕ Добавить ещё потолок» или «📤 Отправить весь замер».',
                         4500
                     );
                 }
@@ -6402,7 +6421,7 @@ function getCurrentCeilingPayload() {
                     showToast('Не получилось передать запрос. Начните проект и отправьте его мастеру.', 4000);
                 }
             } else {
-                const text = 'Запрос на замер потолка — APEX\nИмя: ' + request.name + '\nТелефон: ' + request.phone + '\nКогда связаться: ' + request.preferred_time + '\nКомментарий: ' + request.comment;
+                const text = 'Запрос на замер потолка — Dobry_Master\nИмя: ' + request.name + '\nТелефон: ' + request.phone + '\nКогда связаться: ' + request.preferred_time + '\nКомментарий: ' + request.comment;
                 try {
                     if (navigator.clipboard && navigator.clipboard.writeText) {
                         navigator.clipboard.writeText(text).then(() => showToast('Telegram недоступен. Текст запроса скопирован.', 4000)).catch(() => showToast('Откройте приложение через кнопку Telegram-бота, чтобы передать запрос.', 4000));
@@ -6644,5 +6663,11 @@ function getCurrentCeilingPayload() {
             </div>
         </div>
     </div>
+    <script>
+      window.startDobryPhotoRender = window.startDobryPhotoRender || function () {
+        alert('Модуль фоторендера ещё не загрузился. Проверьте подключение к интернету и обновите страницу.');
+      };
+    </script>
+    <script type="module" src="draw3d-pathtracer.js?v=20261220a"></script>
 </body>
 </html>
