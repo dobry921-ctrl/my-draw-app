@@ -4397,28 +4397,61 @@
 
         async function tryLoadEditFromUrl() {
             const { mode, oid, d } = parseEditQuery();
-            if (mode !== 'edit' || !d) return false;
-            try {
-                const bytes = b64urlToBytes(d);
-                let jsonStr = null;
-                if (bytes[0] === 0x78 && typeof DecompressionStream !== 'undefined') {
-                    jsonStr = await inflatePayload(bytes);
-                } else {
-                    jsonStr = new TextDecoder().decode(bytes);
-                }
-                if (!jsonStr) return false;
-                const data = JSON.parse(jsonStr);
-                const ceilings = data.ceilings || data;
-                if (!Array.isArray(ceilings) || !ceilings.length) return false;
-                loadEditCeilings(ceilings, data.order_id || oid);
-                return true;
-            } catch (e) {
-                console.error('edit load failed', e);
-                showToast('Не удалось загрузить заказ для правки', 4000);
-                return false;
+    if (mode !== 'edit' || !d) return false;
+
+    // Автоматически открываем 3D только если бот передал open3d=1
+    const shouldOpen3D =
+        new URLSearchParams(window.location.search).get('open3d') === '1';
+
+    try {
+        const bytes = b64urlToBytes(d);
+        let jsonStr = null;
+
+        if (bytes[0] === 0x78 && typeof DecompressionStream !== 'undefined') {
+            jsonStr = await inflatePayload(bytes);
+        } else {
+            jsonStr = new TextDecoder().decode(bytes);
+        }
+
+        if (!jsonStr) return false;
+
+        const data = JSON.parse(jsonStr);
+        const ceilings = data.ceilings || data;
+
+        if (!Array.isArray(ceilings) || !ceilings.length) return false;
+
+        // Сначала полностью восстанавливаем проект
+        loadEditCeilings(ceilings, data.order_id || oid);
+
+        // Затем открываем 3D, если этого попросил бот
+        if (shouldOpen3D) {
+            // Даём интерфейсу Telegram WebView обновить размеры
+            await new Promise(resolve => {
+                requestAnimationFrame(() => {
+                    requestAnimationFrame(resolve);
+                });
+            });
+
+            if (typeof showClientPreview === 'function') {
+                await showClientPreview('3d');
+                console.log('Dobry_Master: automatic 3D preview opened');
+            } else {
+                console.warn('showClientPreview is not available');
+                showToast(
+                    'Проект загружен. Нажмите «Показать в 3D».',
+                    3500
+                );
             }
         }
 
+        return true;
+
+    } catch (e) {
+        console.error('edit load failed', e);
+        showToast('Не удалось загрузить заказ для правки', 4000);
+        return false;
+    }
+}
         function loadEditCeilings(ceilings, orderId) {
             isEditMode = true;
             editOrderId = orderId != null ? orderId : editOrderId;
