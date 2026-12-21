@@ -319,9 +319,6 @@
         }
 
 </style>
-
-    <!-- Интерактивная 3D-сцена использует единый Three.js r128 runtime из draw3d.js. -->
-
 </head>
 <body>
 
@@ -676,7 +673,7 @@
         <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:#111;color:#fff;z-index:2;">
             <span id="client-preview-title" style="font-weight:bold;font-size:0.95rem;">Превью для клиента</span>
             <div style="display:flex;gap:8px;">
-                <button type="button" class="btn btn-accent" style="padding:6px 9px;font-size:0.72rem;" onclick="startDobryPhotoRender()">✨ HD-графика</button>
+                <span class="btn btn-accent" style="padding:6px 9px;font-size:0.72rem;opacity:.88;pointer-events:none;">✨ PBR-графика</span>
                 <button type="button" class="btn btn-outline" style="padding:6px 10px;color:#fff;border-color:#666;" onclick="downloadClientPreview()">💾 Сохранить</button>
                 <button type="button" class="btn btn-success" style="padding:6px 10px;" onclick="closeClientPreview()">✕ Закрыть</button>
             </div>
@@ -5972,7 +5969,7 @@ function getCurrentCeilingPayload() {
         }
 
         </script>
-        <script src="draw3d.js?v=20261026g"></script>
+        <script src="draw3d.js?v=20261221pbr1"></script>
         <!-- 3D-модуль вынесен в draw3d.js (не встраивать обратно целиком) -->
         <script>
         // ---- Каталог карнизов из URL (?cornices=Имя1|Имя2) ----
@@ -6681,10 +6678,5 @@ function getCurrentCeilingPayload() {
             </div>
         </div>
     </div>
-    <script>
-      window.startDobryPhotoRender = window.startDobryPhotoRender || function () {
-        alert('Сначала откройте интерактивную 3D-сцену.');
-      };
-    </script>
 </body>
 </html>
