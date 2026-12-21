@@ -889,8 +889,12 @@
                 ? 1.0
                 : Math.min(window.devicePixelRatio || 1, 1.5);
             renderer.setPixelRatio(_dprTarget);
-            // Тени отключены полностью (ТЗ: shadow-pass мёртвый, съедает FPS)
-            renderer.shadowMap.enabled = false;
+            // Реальные тени в интерактивной сцене. Один направленный источник,
+            // ограниченная карта и адаптивное качество вместо тяжёлого Path Tracing.
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.shadowMap.autoUpdate = false;
+            renderer.shadowMap.needsUpdate = true;
             renderer.setClearColor(0x1a1a1a, 1);
             if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
             if (renderer.outputColorSpace !== undefined) renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -2383,6 +2387,29 @@
                 { light: ambientLight, day: 0.45, night: 0.04 },
                 { light: hemiLight, day: 0.3, night: 0.02 }
             ];
+
+            // Ключевой дневной свет с настоящими мягкими тенями.
+            // Один shadow-caster держит нагрузку предсказуемой на телефонах.
+            const photoKeyLight = new THREE.DirectionalLight(0xffe8d2, 0.62);
+            photoKeyLight.position.set(-3.5, roomH + 3.2, 4.5);
+            photoKeyLight.target.position.set(0, 0.65, 0);
+            photoKeyLight.castShadow = true;
+            const shadowMapSize = isMobile3d ? 1024 : 2048;
+            photoKeyLight.shadow.mapSize.set(shadowMapSize, shadowMapSize);
+            photoKeyLight.shadow.camera.near = 0.5;
+            photoKeyLight.shadow.camera.far = roomH + 12;
+            const shadowSpan = Math.max(4, Math.max(maxX - minX, maxY - minY) / 100 * 0.8 + 2);
+            photoKeyLight.shadow.camera.left = -shadowSpan;
+            photoKeyLight.shadow.camera.right = shadowSpan;
+            photoKeyLight.shadow.camera.top = shadowSpan;
+            photoKeyLight.shadow.camera.bottom = -shadowSpan;
+            photoKeyLight.shadow.bias = -0.00018;
+            photoKeyLight.shadow.normalBias = 0.025;
+            photoKeyLight.shadow.radius = isMobile3d ? 3 : 4;
+            scene.add(photoKeyLight);
+            scene.add(photoKeyLight.target);
+            envLights.push({ light: photoKeyLight, day: 0.62, night: 0 });
+
             // окно/солнце уже в сцене — соберём PointLight/Directional у окна ниже через tag
             scene.traverse(function (obj) {
                 if (obj.isDirectionalLight || (obj.isPointLight && obj.color && obj.color.getHex() === 0xeaf3ff)) {
@@ -5432,7 +5459,22 @@ async function captureCeilingPhotoForKP() {
                 });
             } catch (e) { _cubeRT = null; }
 
-            // ===== Пост-обработка: FXAA + bloom + dithering (ТЗ P0-4) =====
+            // Подключаем тени к непрозрачной геометрии комнаты и мебели.
+            // Прозрачное стекло/светящиеся поверхности не отправляем в shadow pass.
+            scene.traverse(function (obj) {
+                if (!obj || !obj.isMesh || !obj.material) return;
+                const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+                const hasOpaque = mats.some(function (m) {
+                    return m && m.transparent !== true && (m.opacity == null || m.opacity > 0.92);
+                });
+                if (hasOpaque) {
+                    obj.castShadow = true;
+                    obj.receiveShadow = true;
+                }
+            });
+            renderer.shadowMap.needsUpdate = true;
+
+            // ===== Пост-обработка: FXAA + bloom + dithering =====
             let post = null;
             function disposePost() {
                 if (!post) return;
@@ -5692,6 +5734,25 @@ async function captureCeilingPhotoForKP() {
             _threeScene = scene;
             _threeCamera = camera;
             _threeRenderer = renderer;
+
+            // Кнопка в шапке переключает качество живой 3D-сцены,
+            // не создаёт отдельный статичный рендер и не останавливает прогулку.
+            window.startDobryPhotoRender = function () {
+                const enabled = !renderer.shadowMap.enabled;
+                renderer.shadowMap.enabled = enabled;
+                renderer.shadowMap.needsUpdate = true;
+                if (photoKeyLight) photoKeyLight.intensity = enabled ? 0.62 : 0.34;
+                if (enabled && renderer.setPixelRatio) {
+                    const dpr = isMobile3d ? 1.0 : Math.min(window.devicePixelRatio || 1, 1.5);
+                    renderer.setPixelRatio(dpr);
+                } else if (renderer.setPixelRatio) {
+                    renderer.setPixelRatio(isMobile3d ? 0.85 : 1.0);
+                }
+                const btn = document.querySelector('#client-preview-overlay button[onclick*="startDobryPhotoRender"]');
+                if (btn) btn.textContent = enabled ? '✨ HD-графика ВКЛ' : '⚡ Экономия FPS';
+                invalidate();
+                try { showToast(enabled ? 'Фотореалистичная графика включена: тени и PBR' : 'Включён облегчённый режим для FPS', 2500); } catch (e) {}
+            };
 
             const speed = 2.4; // м/с — чуть быстрее, комната ощущается нормального размера
             let lastT = performance.now();
