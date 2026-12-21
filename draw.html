@@ -320,22 +320,7 @@
 
 </style>
 
-    <!-- Отдельный современный стек только для статичного фоторендера.
-         Основной редактор остаётся на Three.js r128 без миграции и риска сломать чертёж. -->
-    <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
-        "three/": "https://cdn.jsdelivr.net/npm/three@0.187.0/",
-        "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
-        "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
-        "three/examples/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/",
-        "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.10.1/src/index.js",
-"three-mesh-bvh/webgpu": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.10.1/src/webgpu/index.js",
-"three-gpu-pathtracer/webgpu": "https://cdn.jsdelivr.net/npm/three-gpu-pathtracer@0.0.31/src/webgpu/index.js"
-      }
-    }
-    </script>
+    <!-- Интерактивная 3D-сцена использует единый Three.js r128 runtime из draw3d.js. -->
 
 </head>
 <body>
@@ -691,7 +676,7 @@
         <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:#111;color:#fff;z-index:2;">
             <span id="client-preview-title" style="font-weight:bold;font-size:0.95rem;">Превью для клиента</span>
             <div style="display:flex;gap:8px;">
-                <button type="button" class="btn btn-accent" style="padding:6px 9px;font-size:0.72rem;" onclick="startDobryPhotoRender()">✨ Фоторендер</button>
+                <button type="button" class="btn btn-accent" style="padding:6px 9px;font-size:0.72rem;" onclick="startDobryPhotoRender()">✨ HD-графика</button>
                 <button type="button" class="btn btn-outline" style="padding:6px 10px;color:#fff;border-color:#666;" onclick="downloadClientPreview()">💾 Сохранить</button>
                 <button type="button" class="btn btn-success" style="padding:6px 10px;" onclick="closeClientPreview()">✕ Закрыть</button>
             </div>
@@ -6698,9 +6683,8 @@ function getCurrentCeilingPayload() {
     </div>
     <script>
       window.startDobryPhotoRender = window.startDobryPhotoRender || function () {
-        alert('Модуль фоторендера ещё не загрузился. Проверьте подключение к интернету и обновите страницу.');
+        alert('Сначала откройте интерактивную 3D-сцену.');
       };
     </script>
-    <script type="module" src="draw3d-pathtracer.js?v=20261220a"></script>
 </body>
 </html>
