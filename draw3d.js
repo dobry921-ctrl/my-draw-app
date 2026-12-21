@@ -857,7 +857,7 @@
             const roomH = Math.max(2.2, Math.min(4.0, roomHeightM || 2.7)); // высота потолка, м
 
             const scene = new THREE.Scene();
-            scene.background = new THREE.Color(0x1a1a1a);
+            scene.background = new THREE.Color(0xd8dce2);
 
             const camera = new THREE.PerspectiveCamera(60, W / H, 0.08, 80);
             camera.position.set(0, 0.35, 0);
@@ -889,17 +889,17 @@
                 ? 1.0
                 : Math.min(window.devicePixelRatio || 1, 1.5);
             renderer.setPixelRatio(_dprTarget);
-            // Реальные тени от геометрии комнаты и мебели. Разрешение адаптировано под Telegram/WebGL.
+            // Новый интерьерный pipeline: одна направленная карта теней вместо дорогих теней от каждого прибора.
+            // На мобильных карта 512px, на ПК 1024px; адаптивный DPR остаётся включён.
             renderer.shadowMap.enabled = true;
             renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-            renderer.shadowMap.autoUpdate = true;
             renderer.setClearColor(0x1a1a1a, 1);
             if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
             if (renderer.outputColorSpace !== undefined) renderer.outputColorSpace = THREE.SRGBColorSpace;
             // Тонмаппинг: светящиеся полосы и споты перестают «выгорать» в белое
             if (THREE.ACESFilmicToneMapping) {
                 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-                renderer.toneMappingExposure = 1.12;
+                renderer.toneMappingExposure = 1.28;
             }
             try {
                 _maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1);
@@ -1146,9 +1146,9 @@
                 // Текстура слегка тёплая/нейтральная — цвет палитры (material.color)
                 // задаёт оттенок, а рисунок остаётся деревянным, не «плиткой».
                 const BOARD_L_M = 1.285, BOARD_W_M = 0.192;
-                const PX = 320;
-                const boardsX = 2;
-                const boardsY = 5;
+                const PX = 512;
+                const boardsX = 3;
+                const boardsY = 6;
                 const boardLpx = Math.round(BOARD_L_M * PX);
                 const boardWpx = Math.round(BOARD_W_M * PX);
                 const c = document.createElement('canvas');
@@ -1179,11 +1179,11 @@
                     g.fillRect(x0, y0, w, h);
 
                     // длинные древесные волокна (главное отличие от плитки)
-                    for (let i = 0; i < 14; i++) {
+                    for (let i = 0; i < 34; i++) {
                         const yy = y0 + 3 + (i + rnd(i, t)) * (h - 6) / 14;
                         const a = 0.035 + rnd(i + 2, t) * 0.07;
                         g.strokeStyle = 'rgba(55,35,15,' + a + ')';
-                        g.lineWidth = 0.6 + rnd(i, 3) * 1.1;
+                        g.lineWidth = 0.45 + rnd(i, 3) * 1.35;
                         g.beginPath();
                         const y1 = yy + (rnd(i, 4) - 0.5) * 1.5;
                         g.moveTo(x0 + 6, yy);
@@ -1244,23 +1244,30 @@
                 return tex;
             }
             function makeWallpaperTexture() {
-                // Однотонные сероватые стены — без полос/обоев
+                // Микрофактура матовой минеральной штукатурки: крупный тайл, шум разных масштабов,
+                // едва заметные следы валика. Не плоская заливка из старой сцены.
                 const c = document.createElement('canvas');
-                c.width = 64; c.height = 64;
-                const g = c.getContext('2d');
-                g.fillStyle = '#c4c6c9';
-                g.fillRect(0, 0, 64, 64);
-                // лёгкий шум, чтобы не было «пластикового» плоского цвета
-                const img = g.getImageData(0, 0, 64, 64);
-                const d = img.data;
+                c.width = 512; c.height = 512;
+                const g = c.getContext('2d', { willReadFrequently: true });
+                g.fillStyle = '#c9c7c1'; g.fillRect(0, 0, 512, 512);
+                const img = g.getImageData(0, 0, 512, 512), d = img.data;
+                let seed = 918273;
+                function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
                 for (let i = 0; i < d.length; i += 4) {
-                    const n = (Math.random() - 0.5) * 6;
+                    const n = (rnd() - 0.5) * 15 + (rnd() - 0.5) * 5;
                     d[i] = Math.max(0, Math.min(255, d[i] + n));
-                    d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
-                    d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
+                    d[i+1] = Math.max(0, Math.min(255, d[i+1] + n));
+                    d[i+2] = Math.max(0, Math.min(255, d[i+2] + n));
                 }
                 g.putImageData(img, 0, 0);
+                for (let i = 0; i < 1700; i++) {
+                    const x = rnd()*512, y = rnd()*512, len = 2 + rnd()*22;
+                    g.strokeStyle = rnd() > .5 ? 'rgba(255,255,255,.055)' : 'rgba(70,66,58,.035)';
+                    g.lineWidth = .35 + rnd()*.9; g.beginPath();
+                    g.moveTo(x,y); g.lineTo(x+len, y+(rnd()-.5)*2); g.stroke();
+                }
                 const tex = new THREE.CanvasTexture(c);
+                tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
                 tuneTex(THREE, tex, 1, 1);
                 return tex;
             }
@@ -1275,11 +1282,11 @@
                 color: preferredFloorColor
                     ? new THREE.Color(preferredFloorColor)
                     : new THREE.Color(0xc9a66b),
-                roughness: 0.82,
+                roughness: 0.78,
                 metalness: 0.0,
                 bumpMap: floorTexActive,
-                bumpScale: 0.012,
-                envMapIntensity: 0.28,
+                bumpScale: 0.018,
+                envMapIntensity: 0.48,
                 side: THREE.FrontSide
             });
             const floorGeo = makeRoomPlaneGeometry(0, 0);
@@ -1308,15 +1315,15 @@
             }
 
             // Стены
-            const wallTexture = makeWallpaperTexture();
+            const wallTextureActive = makeWallpaperTexture();
             const wallMat = new THREE.MeshStandardMaterial({
-                map: wallTexture, // фактурная штукатурка
+                map: wallTextureActive, // высокодетальная матовая штукатурка
+                bumpMap: wallTextureActive,
+                bumpScale: 0.012,
                 color: preferredWallColor ? parseInt(String(preferredWallColor).replace('#', ''), 16) : 0xc8cacd,
                 roughness: 0.94,
                 metalness: 0.0,
-                bumpMap: wallTexture,
-                bumpScale: 0.0025,
-                envMapIntensity: 0.18,
+                envMapIntensity: 0.38,
                 side: THREE.DoubleSide,
                 polygonOffset: true,
                 polygonOffsetFactor: 1,
@@ -2323,22 +2330,20 @@
                 // давало «прожекторную» засветку именно на дальней стене. Слегка
                 // разворачиваем луч вдоль стены (косой, «предзакатный» свет) —
                 // так свет падает по диагонали и по полу, а не бьёт плашмя в стену.
-                const sun = new THREE.DirectionalLight(0xffe0c0, 0.14);
+                const sun = new THREE.DirectionalLight(0xffead5, 0.82);
                 sun.position.set(mx + nx * 4, winY + 1.5, mz + nz * 4);
                 sun.target.position.set(mx - nx * 1.3 + tx * 1.7, 0.3, mz - nz * 1.3 + tz * 1.7);
-                // Один солнечный источник от окна создаёт тени; остальные окна остаются fill-light.
+                // Ключевой солнечный источник создаёт мягкие реальные тени от мебели и архитектуры.
                 sun.castShadow = true;
                 sun.shadow.mapSize.width = isMobile3d ? 512 : 1024;
                 sun.shadow.mapSize.height = isMobile3d ? 512 : 1024;
                 sun.shadow.camera.near = 0.1;
-                sun.shadow.camera.far = 22;
-                sun.shadow.camera.left = -9;
-                sun.shadow.camera.right = 9;
-                sun.shadow.camera.top = 9;
-                sun.shadow.camera.bottom = -9;
+                sun.shadow.camera.far = 24;
+                sun.shadow.camera.left = -8; sun.shadow.camera.right = 8;
+                sun.shadow.camera.top = 8; sun.shadow.camera.bottom = -8;
                 sun.shadow.bias = -0.00018;
                 sun.shadow.normalBias = 0.025;
-                sun.shadow.radius = isMobile3d ? 2 : 3;
+                sun.shadow.radius = isMobile3d ? 3 : 5;
                 scene.add(sun);
                 scene.add(sun.target);
                 const wl = addEnvPointLight(0xffd8a8, 0.14, 4.5, 1.8);
@@ -2392,8 +2397,8 @@
             }
 
             // Дневной общий свет (для режима Ночь гасим)
-            const ambientLight = new THREE.AmbientLight(0x6a6a78, 0.28);
-            const hemiLight = new THREE.HemisphereLight(0xfff0e0, 0x2a2830, 0.42);
+            const ambientLight = new THREE.AmbientLight(0x8793a8, 0.34);
+            const hemiLight = new THREE.HemisphereLight(0xfff3e5, 0x5b5148, 0.62);
             scene.add(ambientLight);
             scene.add(hemiLight);
             const envLights = [
@@ -5590,43 +5595,21 @@ async function captureCeilingPhotoForKP() {
                     return null;
                 }
             }
-            // ===== Финальная подготовка сцены: физические тени и PBR-поведение =====
-            // Геометрия чертежа остаётся исходной; здесь только настраиваем её визуальное отображение.
-            try {
-                let shadowCasters = 0;
-                let shadowSunAssigned = false;
-                scene.traverse(function (obj) {
-                    if (obj.isDirectionalLight) {
-                        if (!shadowSunAssigned) {
-                            obj.castShadow = true;
-                            shadowSunAssigned = true;
-                            if (obj.shadow && obj.shadow.camera) {
-                                obj.shadow.camera.updateProjectionMatrix();
-                            }
-                        } else {
-                            obj.castShadow = false;
-                        }
-                    }
-                    if (!obj.isMesh || !obj.geometry || shadowCasters >= (isMobile3d ? 55 : 105)) return;
-                    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-                    const opaque = mats.some(function (m) { return m && !m.transparent && (m.opacity == null || m.opacity > 0.96); });
-                    if (!opaque) return;
-                    // Источники свечения, потолочная плоскость и тонкие декоративные оверлеи не отбрасывают тени.
-                    if (obj.userData && (obj.userData.noShadow || obj.userData.isGlow || obj.userData.isLightMarker)) return;
-                    obj.castShadow = true;
-                    obj.receiveShadow = true;
-                    shadowCasters++;
-                });
-                console.info('[DobryMaster 3D] shadow casters:', shadowCasters, 'mobile:', isMobile3d);
-            } catch (shadowSetupError) {
-                console.warn('[DobryMaster 3D] shadow setup skipped:', shadowSetupError);
-            }
-
             // Десктоп: bloom + vignette (+ FXAA дешёвый, dithering на всех)
             // Мобилка: bloom + vignette + FXAA (MSAA выключен)
             // Очень слабые/маленькие экраны — без поста
             const usePost = (W * H > 80000) || !isMobile3d;
             post = usePost ? createPost(W, H) : null;
+
+            // Финальная подготовка архитектурной сцены: мебель/рамы/декор отбрасывают тени,
+            // пол и стены принимают их. Прозрачные декоративные плоскости не засоряют shadow map.
+            scene.traverse(function (obj) {
+                if (!obj.isMesh) return;
+                const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+                const transparent = mats.some(function(m) { return m && (m.transparent || m.opacity < 0.98); });
+                obj.castShadow = !transparent && obj !== floorMeshRef && obj !== ceilMeshRef;
+                obj.receiveShadow = true;
+            });
 
             function renderFrame() {
                 // Режим «сверху» — напрямую в экран, без пост-обработки (плавный drag)
