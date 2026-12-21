@@ -889,15 +889,17 @@
                 ? 1.0
                 : Math.min(window.devicePixelRatio || 1, 1.5);
             renderer.setPixelRatio(_dprTarget);
-            // Тени отключены полностью (ТЗ: shadow-pass мёртвый, съедает FPS)
-            renderer.shadowMap.enabled = false;
+            // Реальные тени от геометрии комнаты и мебели. Разрешение адаптировано под Telegram/WebGL.
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.shadowMap.autoUpdate = true;
             renderer.setClearColor(0x1a1a1a, 1);
             if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
             if (renderer.outputColorSpace !== undefined) renderer.outputColorSpace = THREE.SRGBColorSpace;
             // Тонмаппинг: светящиеся полосы и споты перестают «выгорать» в белое
             if (THREE.ACESFilmicToneMapping) {
                 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-                renderer.toneMappingExposure = 1.28;
+                renderer.toneMappingExposure = 1.12;
             }
             try {
                 _maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1);
@@ -1272,10 +1274,12 @@
                 // цвет палитры умножается на текстуру — текстура почти нейтральная
                 color: preferredFloorColor
                     ? new THREE.Color(preferredFloorColor)
-                    : new THREE.Color(0xffffff),
-                roughness: 0.72,
-                metalness: 0.02,
-                envMapIntensity: 0.35,
+                    : new THREE.Color(0xc9a66b),
+                roughness: 0.82,
+                metalness: 0.0,
+                bumpMap: floorTexActive,
+                bumpScale: 0.012,
+                envMapIntensity: 0.28,
                 side: THREE.FrontSide
             });
             const floorGeo = makeRoomPlaneGeometry(0, 0);
@@ -1297,7 +1301,6 @@
                     uvs.push(pos.getX(i) / tileMX, pos.getZ(i) / tileMZ);
                 }
                 floorGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-                if (floorGeo.attributes.uv && floorGeo.setAttribute) floorGeo.setAttribute('uv2', floorGeo.attributes.uv.clone());
                 const floorMesh = new THREE.Mesh(floorGeo, floorMat);
                 floorMesh.receiveShadow = true;
                 scene.add(floorMesh);
@@ -1305,153 +1308,20 @@
             }
 
             // Стены
+            const wallTexture = makeWallpaperTexture();
             const wallMat = new THREE.MeshStandardMaterial({
-                map: makeWallpaperTexture(), // всегда однотонные сероватые стены (без полос/фото-обоев)
+                map: wallTexture, // фактурная штукатурка
                 color: preferredWallColor ? parseInt(String(preferredWallColor).replace('#', ''), 16) : 0xc8cacd,
-                roughness: 0.88,
+                roughness: 0.94,
                 metalness: 0.0,
-                envMapIntensity: 0.25,
+                bumpMap: wallTexture,
+                bumpScale: 0.0025,
+                envMapIntensity: 0.18,
                 side: THREE.DoubleSide,
                 polygonOffset: true,
                 polygonOffsetFactor: 1,
                 polygonOffsetUnits: 1
             });
-
-            // ===== PBR-пайплайн на основе Nurygus/pbr_demo_3d (MIT) =====
-            // Реальные карты albedo/normal/roughness/AO вместо процедурного Canvas.
-            // Все загрузки необязательные: при ошибке остаются штатные материалы.
-            const DM_PBR_ASSET = 'https://raw.githubusercontent.com/Nurygus/pbr_demo_3d/main/public/textures/';
-            function dmLoadTexture(url, srgb) {
-                return new Promise(function (resolve, reject) {
-                    const loader = new THREE.TextureLoader();
-                    try { loader.setCrossOrigin('anonymous'); } catch (e) {}
-                    loader.load(url, function (tex) {
-                        tex.wrapS = THREE.RepeatWrapping;
-                        tex.wrapT = THREE.RepeatWrapping;
-                        tex.anisotropy = Math.max(1, Math.min(_maxAniso || 4, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4));
-                        if (srgb && THREE.sRGBEncoding !== undefined) tex.encoding = THREE.sRGBEncoding;
-                        tex.generateMipmaps = true;
-                        tex.minFilter = THREE.LinearMipmapLinearFilter;
-                        tex.magFilter = THREE.LinearFilter;
-                        resolve(tex);
-                    }, undefined, reject);
-                });
-            }
-            function dmExtractPbrChannel(source, channelIndex) {
-                const image = source.image;
-                const canvas = document.createElement('canvas');
-                canvas.width = image.naturalWidth || image.width;
-                canvas.height = image.naturalHeight || image.height;
-                const ctx = canvas.getContext('2d', { willReadFrequently: true });
-                ctx.drawImage(image, 0, 0);
-                const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                for (let i = 0; i < pixels.data.length; i += 4) {
-                    const v = pixels.data[i + channelIndex];
-                    pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = v;
-                }
-                ctx.putImageData(pixels, 0, 0);
-                const tex = new THREE.CanvasTexture(canvas);
-                tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-                tex.repeat.copy(source.repeat);
-                tex.anisotropy = source.anisotropy || 1;
-                if (THREE.LinearEncoding !== undefined) tex.encoding = THREE.LinearEncoding;
-                tex.minFilter = THREE.LinearMipmapLinearFilter;
-                tex.magFilter = THREE.LinearFilter;
-                return tex;
-            }
-            function dmApplyPbrTextures() {
-                const floorBase = DM_PBR_ASSET + 'laminate_floor_02/';
-                const wallBase = DM_PBR_ASSET + 'concrete_wall_006/';
-                Promise.all([
-                    dmLoadTexture(floorBase + 'laminate_floor_02_diff_1k.jpg', true),
-                    dmLoadTexture(floorBase + 'laminate_floor_02_nor_gl_1k.jpg', false),
-                    dmLoadTexture(floorBase + 'laminate_floor_02_arm_1k.jpg', false),
-                    dmLoadTexture(wallBase + 'concrete_wall_006_nor_gl_512.jpg', false),
-                    dmLoadTexture(wallBase + 'concrete_wall_006_arm_512.jpg', false)
-                ]).then(function (maps) {
-                    const floorAlbedo = maps[0], floorNormal = maps[1], floorArm = maps[2];
-                    const wallNormal = maps[3], wallArm = maps[4];
-                    // Тайл пола около 1.28 м: масштаб соответствует UV, уже рассчитанным по метрам.
-                    [floorAlbedo, floorNormal, floorArm].forEach(function (t) { t.repeat.set(1, 1); });
-                    floorMat.map = floorAlbedo;
-                    floorMat.normalMap = floorNormal;
-                    floorMat.normalScale.set(0.42, 0.42);
-                    floorMat.aoMap = dmExtractPbrChannel(floorArm, 0);
-                    floorMat.roughnessMap = dmExtractPbrChannel(floorArm, 1);
-                    floorMat.metalnessMap = dmExtractPbrChannel(floorArm, 2);
-                    floorMat.roughness = 1.0;
-                    floorMat.metalness = 0.0;
-                    floorMat.envMapIntensity = 0.9;
-                    floorMat.needsUpdate = true;
-
-                    const wallAO = dmExtractPbrChannel(wallArm, 0);
-                    const wallRoughness = dmExtractPbrChannel(wallArm, 1);
-                    wallMat.normalMap = wallNormal;
-                    wallMat.normalScale.set(0.22, 0.22);
-                    wallMat.aoMap = wallAO;
-                    wallMat.roughnessMap = wallRoughness;
-                    wallMat.roughness = 1.0;
-                    wallMat.envMapIntensity = 0.7;
-                    wallMat.needsUpdate = true;
-                    // Стены клонируют материал до окончания сетевой загрузки.
-                    // Обновляем и уже созданные панели, иначе они остались бы процедурными.
-                    scene.traverse(function (obj) {
-                        if (!obj.isMesh || !obj.userData || !obj.userData.isWallPanel || !obj.material) return;
-                        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-                        mats.forEach(function (m) {
-                            if (!m || !m.isMeshStandardMaterial) return;
-                            m.normalMap = wallNormal;
-                            m.normalScale.set(0.22, 0.22);
-                            m.aoMap = wallAO;
-                            m.roughnessMap = wallRoughness;
-                            m.roughness = 1.0;
-                            m.envMapIntensity = 0.7;
-                            m.needsUpdate = true;
-                        });
-                    });
-                    console.info('Dobry PBR: real floor and plaster maps loaded');
-                    try { if (typeof _threeRenderFrame === 'function') _threeRenderFrame(); } catch (e) {}
-                }).catch(function (err) {
-                    console.warn('Dobry PBR textures unavailable; procedural fallback remains active:', err);
-                });
-
-                // HDRI → PMREM: физически корректные отражения и image-based lighting.
-                // На слабых устройствах ограничиваем разрешение рендера как и раньше.
-                dmLoadTexture(DM_PBR_ASSET + 'hdri/kloofendal_48d_partly_cloudy_puresky.jpg', true)
-                    .then(function (hdrLike) {
-                        if (!THREE.PMREMGenerator || !THREE.EquirectangularReflectionMapping) return;
-                        hdrLike.mapping = THREE.EquirectangularReflectionMapping;
-                        const pmrem = new THREE.PMREMGenerator(renderer);
-                        try { if (pmrem.compileEquirectangularShader) pmrem.compileEquirectangularShader(); } catch (e) {}
-                        const envRT = pmrem.fromEquirectangular(hdrLike);
-                        const envMap = envRT && envRT.texture;
-                        if (envMap) {
-                            scene.environment = envMap;
-                            // Совместимость с версиями Three.js, где Scene.environment не применяется к старым материалам.
-                            floorMat.envMap = envMap;
-                            wallMat.envMap = envMap;
-                            floorMat.envMapIntensity = 0.9;
-                            wallMat.envMapIntensity = 0.65;
-                            floorMat.needsUpdate = wallMat.needsUpdate = true;
-                            scene.traverse(function (obj) {
-                                if (!obj.isMesh || !obj.material) return;
-                                const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-                                mats.forEach(function (m) {
-                                    if (!m || (!m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial)) return;
-                                    if (m === floorMat || m === wallMat || m === ceilMat) return;
-                                    if (!m.envMap) { m.envMap = envMap; m.envMapIntensity = 0.7; m.needsUpdate = true; }
-                                });
-                            });
-                            console.info('Dobry PBR: HDRI environment loaded');
-                            try { if (typeof _threeRenderFrame === 'function') _threeRenderFrame(); } catch (e) {}
-                        }
-                        hdrLike.dispose();
-                        pmrem.dispose();
-                    }).catch(function (err) {
-                        console.warn('Dobry PBR HDRI unavailable; local lighting remains active:', err);
-                    });
-            }
-            dmApplyPbrTextures();
             const wallEdges = roomContour.map((a, i) => {
                 const b = roomContour[(i + 1) % roomContour.length];
                 const dx = b.x - a.x, dz = b.z - a.z;
@@ -1536,7 +1406,6 @@
             function addWallPanel(midX, midZ, ang, ux, uz, alongOff, yCenter, w, h, mat) {
                 if (w < 0.02 || h < 0.02) return;
                 const geo = scaleWallUV(new THREE.PlaneGeometry(w, h), w, h);
-                if (geo.attributes.uv && geo.setAttribute) geo.setAttribute('uv2', geo.attributes.uv.clone());
                 // Клон материала — в режиме «сбоку» передние стены делают прозрачными по отдельности
                 const panelMat = (mat && mat.clone) ? mat.clone() : mat;
                 const m = new THREE.Mesh(geo, panelMat);
@@ -2457,9 +2326,19 @@
                 const sun = new THREE.DirectionalLight(0xffe0c0, 0.14);
                 sun.position.set(mx + nx * 4, winY + 1.5, mz + nz * 4);
                 sun.target.position.set(mx - nx * 1.3 + tx * 1.7, 0.3, mz - nz * 1.3 + tz * 1.7);
-                // Тени отключены (ТЗ: castShadow нигде не true)
-                sun.castShadow = false;
-                // shadow-камера не нужна — shadowMap.enabled = false глобально
+                // Один солнечный источник от окна создаёт тени; остальные окна остаются fill-light.
+                sun.castShadow = true;
+                sun.shadow.mapSize.width = isMobile3d ? 512 : 1024;
+                sun.shadow.mapSize.height = isMobile3d ? 512 : 1024;
+                sun.shadow.camera.near = 0.1;
+                sun.shadow.camera.far = 22;
+                sun.shadow.camera.left = -9;
+                sun.shadow.camera.right = 9;
+                sun.shadow.camera.top = 9;
+                sun.shadow.camera.bottom = -9;
+                sun.shadow.bias = -0.00018;
+                sun.shadow.normalBias = 0.025;
+                sun.shadow.radius = isMobile3d ? 2 : 3;
                 scene.add(sun);
                 scene.add(sun.target);
                 const wl = addEnvPointLight(0xffd8a8, 0.14, 4.5, 1.8);
@@ -5547,8 +5426,19 @@ async function captureCeilingPhotoForKP() {
                     ceilMat.needsUpdate = true;
                     ceilReflectMats.push(ceilMat);
                 }
-                // Пол и стены используют внешний HDRI/PMREM из PBR-пайплайна.
-                // CubeCamera оставляем только для глянцевого потолка и стекла.
+                // Пол и стены — лёгкий envMap для PBR (матовый ламинат / обои)
+                try {
+                    if (floorMat && floorMat.isMeshStandardMaterial) {
+                        floorMat.envMap = _cubeRT.texture;
+                        floorMat.envMapIntensity = isNight ? 0.12 : 0.28;
+                        floorMat.needsUpdate = true;
+                    }
+                    if (wallMat && wallMat.isMeshStandardMaterial) {
+                        wallMat.envMap = _cubeRT.texture;
+                        wallMat.envMapIntensity = isNight ? 0.08 : 0.18;
+                        wallMat.needsUpdate = true;
+                    }
+                } catch (eEnv) {}
                 // Стёкла окон — мягкое отражение комнаты поверх вида снаружи
                 (glassMats || []).forEach(function (gm) {
                     gm.envMap = _cubeRT.texture;
@@ -5700,6 +5590,38 @@ async function captureCeilingPhotoForKP() {
                     return null;
                 }
             }
+            // ===== Финальная подготовка сцены: физические тени и PBR-поведение =====
+            // Геометрия чертежа остаётся исходной; здесь только настраиваем её визуальное отображение.
+            try {
+                let shadowCasters = 0;
+                let shadowSunAssigned = false;
+                scene.traverse(function (obj) {
+                    if (obj.isDirectionalLight) {
+                        if (!shadowSunAssigned) {
+                            obj.castShadow = true;
+                            shadowSunAssigned = true;
+                            if (obj.shadow && obj.shadow.camera) {
+                                obj.shadow.camera.updateProjectionMatrix();
+                            }
+                        } else {
+                            obj.castShadow = false;
+                        }
+                    }
+                    if (!obj.isMesh || !obj.geometry || shadowCasters >= (isMobile3d ? 55 : 105)) return;
+                    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+                    const opaque = mats.some(function (m) { return m && !m.transparent && (m.opacity == null || m.opacity > 0.96); });
+                    if (!opaque) return;
+                    // Источники свечения, потолочная плоскость и тонкие декоративные оверлеи не отбрасывают тени.
+                    if (obj.userData && (obj.userData.noShadow || obj.userData.isGlow || obj.userData.isLightMarker)) return;
+                    obj.castShadow = true;
+                    obj.receiveShadow = true;
+                    shadowCasters++;
+                });
+                console.info('[DobryMaster 3D] shadow casters:', shadowCasters, 'mobile:', isMobile3d);
+            } catch (shadowSetupError) {
+                console.warn('[DobryMaster 3D] shadow setup skipped:', shadowSetupError);
+            }
+
             // Десктоп: bloom + vignette (+ FXAA дешёвый, dithering на всех)
             // Мобилка: bloom + vignette + FXAA (MSAA выключен)
             // Очень слабые/маленькие экраны — без поста
