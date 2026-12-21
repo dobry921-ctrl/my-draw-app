@@ -166,7 +166,8 @@
             const { wallColor, floorColor, windowHint, patternCanvas } = info;
             const fr = floorColor.r, fg0 = floorColor.g, fb = floorColor.b;
 
-            // Ламинат, тонированный цветом пола с фото
+            // Для фото комнаты сохраняем цвет пола, извлечённый из снимка.
+            // Основной режим без фото использует отдельную детализированную текстуру дуба.
             const floorC = document.createElement('canvas');
             floorC.width = 512; floorC.height = 512;
             const fctx = floorC.getContext('2d');
@@ -1143,106 +1144,158 @@
             }
 
             // Процедурные текстуры: ламинат «ёлочкой» + спокойные обои
-            function makeLaminateTexture() {
-                // Ламинат Kronospan 1285×192: длинные доски в разбежку.
-                // Текстура слегка тёплая/нейтральная — цвет палитры (material.color)
-                // задаёт оттенок, а рисунок остаётся деревянным, не «плиткой».
-                const BOARD_L_M = 1.285, BOARD_W_M = 0.192;
-                const PX = 320;
-                const boardsX = 2;
-                const boardsY = 5;
-                const boardLpx = Math.round(BOARD_L_M * PX);
-                const boardWpx = Math.round(BOARD_W_M * PX);
-                const c = document.createElement('canvas');
-                c.width = boardLpx * boardsX;
-                c.height = boardWpx * boardsY;
-                const g = c.getContext('2d');
-                g.fillStyle = '#c8c0b4';
-                g.fillRect(0, 0, c.width, c.height);
+            // Натуральный дубовый ламинат: цветовая, рельефная и шероховатая карты.
+            // Текстура рассчитана в физическом масштабе доски 1285 x 192 мм.
+            function makeLaminateTexture(tint) {
+                const BOARD_L_M = 1.285, BOARD_W_M = 1.285 / 7;
+                // Размер 2048x1024 — степени двойки, корректный repeat даже в WebGL1.
+                const PX_PER_M = 1024 / BOARD_L_M;
+                const boardLpx = 1024;
+                const boardsX = 2, boardsY = 7;
+                const boardWpx = 1024 / boardsY;
+                const W = 2048, H = 1024;
+                const colorCanvas = document.createElement('canvas');
+                const bumpCanvas = document.createElement('canvas');
+                const roughCanvas = document.createElement('canvas');
+                [colorCanvas, bumpCanvas, roughCanvas].forEach(c => { c.width = W; c.height = H; });
+                const cg = colorCanvas.getContext('2d');
+                const bg = bumpCanvas.getContext('2d');
+                const rg = roughCanvas.getContext('2d');
 
-                function rnd(r, k) {
-                    const s = Math.sin(r * 19.17 + k * 51.33) * 43758.5453;
-                    return s - Math.floor(s);
+                const tintR = tint ? tint.r : 211;
+                const tintG = tint ? tint.g : 184;
+                const tintB = tint ? tint.b : 145;
+                // Не используем цвет из фото как сплошную заливку: только мягко корректируем тон дуба.
+                const tintFactor = tint ? 0.22 : 0;
+                const mix = (a, b) => Math.round(a * (1 - tintFactor) + b * tintFactor);
+                const clamp = v => Math.max(0, Math.min(255, Math.round(v)));
+                function rnd(seed, n) {
+                    const x = Math.sin(seed * 127.1 + n * 311.7) * 43758.5453123;
+                    return x - Math.floor(x);
+                }
+                function rgb(r,g,b) { return `rgb(${clamp(r)},${clamp(g)},${clamp(b)})`; }
+
+                cg.fillStyle = '#b99568'; cg.fillRect(0, 0, W, H);
+                bg.fillStyle = '#808080'; bg.fillRect(0, 0, W, H);
+                rg.fillStyle = '#dedede'; rg.fillRect(0, 0, W, H);
+
+                function drawPlank(x, y, w, h, seed) {
+                    const variation = (rnd(seed, 1) - 0.5) * 22;
+                    const base = [198 + variation, 164 + variation * 0.82, 119 + variation * 0.65];
+                    const top = [base[0] + 13, base[1] + 12, base[2] + 10];
+                    const bottom = [base[0] - 16, base[1] - 13, base[2] - 10];
+                    const grad = cg.createLinearGradient(x, y, x, y + h);
+                    grad.addColorStop(0, rgb(mix(top[0], tintR), mix(top[1], tintG), mix(top[2], tintB)));
+                    // The RGB tint is applied below as a subtle overlay, not by flattening grain.
+                    grad.addColorStop(0.5, rgb(mix(base[0], tintR), mix(base[1], tintG), mix(base[2], tintB)));
+                    grad.addColorStop(1, rgb(mix(bottom[0], tintR), mix(bottom[1], tintG), mix(bottom[2], tintB)));
+                    cg.fillStyle = grad;
+                    cg.fillRect(x, y, w, h);
+                    bg.fillStyle = '#858585'; bg.fillRect(x, y, w, h);
+                    rg.fillStyle = '#dddddd'; rg.fillRect(x, y, w, h);
+
+                    // Длинные волокна дуба: нерегулярные, с разной толщиной и контрастом.
+                    const lineCount = 78;
+                    for (let i = 0; i < lineCount; i++) {
+                        const yy = y + 5 + rnd(seed, 10 + i) * (h - 10);
+                        const bend = (rnd(seed, 200 + i) - 0.5) * 13;
+                        const phase = rnd(seed, 300 + i) * Math.PI * 2;
+                        const alpha = 0.025 + rnd(seed, 400 + i) * 0.105;
+                        const width = 0.7 + rnd(seed, 500 + i) * 3.2;
+                        cg.beginPath();
+                        cg.moveTo(x + 5, yy);
+                        cg.bezierCurveTo(x + w * 0.22, yy + Math.sin(phase) * 2,
+                            x + w * 0.58, yy + bend, x + w - 5, yy + Math.cos(phase) * 2);
+                        cg.strokeStyle = `rgba(${rnd(seed,600+i) > .52 ? '91,57,27' : '255,235,199'},${alpha})`;
+                        cg.lineWidth = width; cg.stroke();
+
+                        bg.beginPath();
+                        bg.moveTo(x + 5, yy);
+                        bg.bezierCurveTo(x + w * 0.22, yy + Math.sin(phase) * 2,
+                            x + w * 0.58, yy + bend, x + w - 5, yy + Math.cos(phase) * 2);
+                        bg.strokeStyle = `rgba(${rnd(seed,700+i) > .5 ? '103,103,103' : '151,151,151'},${0.10 + rnd(seed,800+i)*0.20})`;
+                        bg.lineWidth = Math.max(1, width * 0.8); bg.stroke();
+                        rg.strokeStyle = `rgba(100,100,100,${0.025 + rnd(seed,900+i)*0.05})`;
+                        rg.lineWidth = 1; rg.stroke();
+                    }
+
+                    // Тонкие поры и волокнистая микрофактура.
+                    for (let i = 0; i < 260; i++) {
+                        const xx = x + rnd(seed, 1000 + i) * w;
+                        const yy = y + rnd(seed, 1300 + i) * h;
+                        const len = 5 + rnd(seed, 1600 + i) * 55;
+                        const dark = rnd(seed, 1900 + i) > 0.5;
+                        cg.strokeStyle = dark ? 'rgba(86,55,31,0.10)' : 'rgba(255,244,220,0.13)';
+                        cg.lineWidth = 0.6 + rnd(seed, 2200 + i) * 1.2;
+                        cg.beginPath(); cg.moveTo(xx, yy); cg.lineTo(Math.min(x+w-2, xx+len), yy + (rnd(seed,2400+i)-.5)*1.8); cg.stroke();
+                        bg.fillStyle = `rgba(${dark ? 94 : 164},${dark ? 94 : 164},${dark ? 94 : 164},0.22)`;
+                        bg.fillRect(xx, yy, len, 1.2);
+                    }
+
+                    // Небольшие естественные сучки с тонкими годовыми кольцами.
+                    if (rnd(seed, 2700) > 0.58) {
+                        const kx = x + w * (0.18 + rnd(seed,2701)*0.66);
+                        const ky = y + h * (0.24 + rnd(seed,2702)*0.52);
+                        const rx = 13 + rnd(seed,2703)*23, ry = 3 + rnd(seed,2704)*5;
+                        for (let k=0;k<5;k++) {
+                            cg.beginPath(); cg.ellipse(kx,ky,rx+k*4,ry+k*1.1,(rnd(seed,2705)-.5)*.12,0,Math.PI*2);
+                            cg.strokeStyle = `rgba(91,57,31,${0.12-k*.014})`; cg.lineWidth = 1.2; cg.stroke();
+                            bg.beginPath(); bg.ellipse(kx,ky,rx+k*4,ry+k*1.1,0,0,Math.PI*2);
+                            bg.strokeStyle = `rgba(75,75,75,${0.18-k*.02})`; bg.lineWidth = 1.3; bg.stroke();
+                        }
+                        cg.fillStyle='rgba(75,47,27,0.22)'; cg.beginPath(); cg.ellipse(kx,ky,4,2,0,0,Math.PI*2); cg.fill();
+                    }
+
+                    // Микрофаска по периметру доски: тень + отражённый свет.
+                    cg.strokeStyle = 'rgba(63,43,27,0.52)'; cg.lineWidth = 2.4; cg.strokeRect(x+1.2,y+1.2,w-2.4,h-2.4);
+                    cg.strokeStyle = 'rgba(255,239,210,0.42)'; cg.lineWidth = 1.2; cg.beginPath(); cg.moveTo(x+3,y+3); cg.lineTo(x+w-3,y+3); cg.stroke();
+                    bg.strokeStyle = 'rgba(48,48,48,0.55)'; bg.lineWidth = 3; bg.strokeRect(x+1.5,y+1.5,w-3,h-3);
+                    rg.strokeStyle = 'rgba(120,120,120,0.18)'; rg.lineWidth = 2; rg.strokeRect(x+1,y+1,w-2,h-2);
+
+                    // Тонкая тёплая цветокоррекция от выбранного пола/фото.
+                    if (tint) {
+                        cg.fillStyle = `rgba(${tintR},${tintG},${tintB},0.12)`;
+                        cg.fillRect(x+3,y+3,w-6,h-6);
+                    }
                 }
 
-                function drawPlank(x0, y0, w, h, t) {
-                    // лёгкий тёплый нейтрал (не серая плитка)
-                    const base = 175 + t * 28;
-                    const r = base + 8, gg = base + 2, b = base - 10;
-                    g.fillStyle = 'rgb(' + (r|0) + ',' + (gg|0) + ',' + (b|0) + ')';
-                    g.fillRect(x0, y0, w, h);
-
-                    // продольный объём доски
-                    const lg = g.createLinearGradient(x0, y0, x0, y0 + h);
-                    lg.addColorStop(0, 'rgba(255,255,250,0.20)');
-                    lg.addColorStop(0.4, 'rgba(0,0,0,0)');
-                    lg.addColorStop(1, 'rgba(40,25,10,0.12)');
-                    g.fillStyle = lg;
-                    g.fillRect(x0, y0, w, h);
-
-                    // длинные древесные волокна (главное отличие от плитки)
-                    for (let i = 0; i < 14; i++) {
-                        const yy = y0 + 3 + (i + rnd(i, t)) * (h - 6) / 14;
-                        const a = 0.035 + rnd(i + 2, t) * 0.07;
-                        g.strokeStyle = 'rgba(55,35,15,' + a + ')';
-                        g.lineWidth = 0.6 + rnd(i, 3) * 1.1;
-                        g.beginPath();
-                        const y1 = yy + (rnd(i, 4) - 0.5) * 1.5;
-                        g.moveTo(x0 + 6, yy);
-                        g.bezierCurveTo(
-                            x0 + w * 0.25, y1,
-                            x0 + w * 0.65, yy + (rnd(i, 5) - 0.5) * 2,
-                            x0 + w - 6, yy + (rnd(i, 6) - 0.5) * 1.2
-                        );
-                        g.stroke();
-                    }
-                    // мягкие «зеркала» древесины
-                    for (let i = 0; i < 3; i++) {
-                        if (rnd(i + 10, t) < 0.45) continue;
-                        const mx = x0 + w * (0.15 + rnd(i, 7) * 0.7);
-                        const my = y0 + h * (0.25 + rnd(i, 8) * 0.5);
-                        g.fillStyle = 'rgba(255,250,240,' + (0.04 + rnd(i, 9) * 0.05) + ')';
-                        g.beginPath();
-                        g.ellipse(mx, my, 18 + rnd(i, 1) * 30, 2 + rnd(i, 2) * 2.5, 0, 0, Math.PI * 2);
-                        g.fill();
-                    }
-                    // редкий сучок
-                    if (rnd(20, t) > 0.82) {
-                        const kx = x0 + w * (0.2 + rnd(21, t) * 0.6);
-                        const ky = y0 + h * (0.3 + rnd(22, t) * 0.4);
-                        g.fillStyle = 'rgba(70,45,20,0.14)';
-                        g.beginPath();
-                        g.ellipse(kx, ky, 2.5 + rnd(23, t) * 3, 1.8, 0, 0, Math.PI * 2);
-                        g.fill();
-                        g.strokeStyle = 'rgba(70,45,20,0.12)';
-                        g.lineWidth = 0.7;
-                        g.beginPath();
-                        g.arc(kx, ky, 4 + rnd(24, t) * 3, 0, Math.PI * 2);
-                        g.stroke();
-                    }
-
-                    // V-фаска ламината (тонкая тёмная линия + светлый кант)
-                    g.strokeStyle = 'rgba(45,28,12,0.40)';
-                    g.lineWidth = 1.5;
-                    g.strokeRect(x0 + 0.5, y0 + 0.5, w - 1, h - 1);
-                    g.strokeStyle = 'rgba(255,250,240,0.10)';
-                    g.lineWidth = 0.6;
-                    g.strokeRect(x0 + 2, y0 + 2, w - 4, h - 4);
-                }
-
+                // Разбежка торцевых стыков: 1/2 доски, без регулярной «шахматки».
                 for (let row = 0; row < boardsY; row++) {
-                    const offset = (row % 2) ? boardLpx * 0.5 : 0;
-                    for (let k = -1; k <= boardsX; k++) {
-                        const x0 = k * boardLpx + offset;
-                        drawPlank(x0, row * boardWpx, boardLpx - 1, boardWpx - 1, rnd(row, k));
+                    const offset = (row % 2) ? Math.round(boardLpx * 0.5) : 0;
+                    for (let col = -1; col <= boardsX; col++) {
+                        const x = col * boardLpx + offset;
+                        const seed = row * 37 + col * 13 + 19;
+                        drawPlank(x, row * boardWpx, boardLpx, boardWpx, seed);
                     }
                 }
 
-                const tex = new THREE.CanvasTexture(c);
+                // Очень мелкий естественный шум поверхности, чтобы не было ощущения пластика.
+                const noise = cg.getImageData(0,0,W,H);
+                const nd = noise.data;
+                for (let i=0;i<nd.length;i+=4) {
+                    const n = (Math.random() - 0.5) * 5;
+                    nd[i] = clamp(nd[i] + n); nd[i+1] = clamp(nd[i+1] + n); nd[i+2] = clamp(nd[i+2] + n);
+                }
+                cg.putImageData(noise,0,0);
+
+                const tex = new THREE.CanvasTexture(colorCanvas);
                 tex.userData = tex.userData || {};
                 tex.userData.tileMetersX = BOARD_L_M * boardsX;
                 tex.userData.tileMetersZ = BOARD_W_M * boardsY;
                 tuneTex(THREE, tex, 1, 1);
+
+                const bump = new THREE.CanvasTexture(bumpCanvas);
+                bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
+                bump.repeat.set(1,1); bump.anisotropy = _maxAniso;
+                bump.generateMipmaps = true; bump.minFilter = THREE.LinearMipmapLinearFilter; bump.magFilter = THREE.LinearFilter;
+                bump.needsUpdate = true;
+                const rough = new THREE.CanvasTexture(roughCanvas);
+                rough.wrapS = rough.wrapT = THREE.RepeatWrapping;
+                rough.repeat.set(1,1); rough.anisotropy = _maxAniso;
+                rough.generateMipmaps = true; rough.minFilter = THREE.LinearMipmapLinearFilter; rough.magFilter = THREE.LinearFilter;
+                rough.needsUpdate = true;
+                tex.userData.bumpMap = bump;
+                tex.userData.roughnessMap = rough;
                 return tex;
             }
             function makeWallpaperTexture() {
@@ -1273,13 +1326,14 @@
             const floorTexActive = photoTex ? photoTex.floorTex : makeLaminateTexture();
             const floorMat = new THREE.MeshStandardMaterial({
                 map: floorTexActive,
-                // цвет палитры умножается на текстуру — текстура почти нейтральная
-                color: preferredFloorColor
-                    ? new THREE.Color(preferredFloorColor)
-                    : new THREE.Color(0xc9a66b),
-                roughness: 0.72,
-                metalness: 0.02,
-                envMapIntensity: 0.35,
+                bumpMap: floorTexActive.userData && floorTexActive.userData.bumpMap ? floorTexActive.userData.bumpMap : null,
+                bumpScale: 0.018,
+                roughnessMap: floorTexActive.userData && floorTexActive.userData.roughnessMap ? floorTexActive.userData.roughnessMap : null,
+                // Карта уже содержит естественный цвет дуба; не пережигаем её жёлтым множителем.
+                color: preferredFloorColor ? new THREE.Color(preferredFloorColor) : new THREE.Color(0xffffff),
+                roughness: 0.84,
+                metalness: 0.0,
+                envMapIntensity: 0.22,
                 side: THREE.FrontSide
             });
             const floorGeo = makeRoomPlaneGeometry(0, 0);
@@ -5847,3 +5901,4 @@ async function captureCeilingPhotoForKP() {
             try { renderFrame(); } catch (firstFrameErr) { console.warn('Initial 3D frame failed:', firstFrameErr); }
             animate();
         }
+
