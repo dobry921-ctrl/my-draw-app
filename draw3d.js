@@ -3464,17 +3464,21 @@
                 root.position.y -= box.min.y;
                 root.traverse(function (c) {
                     if (c.isMesh) {
-                        // тени на GLB-мебели выкл — главный источник просадки FPS
-                        c.castShadow = false;
-                        c.receiveShadow = false;
+                        // Реальные GLB-материалы должны получать отражения от PBR-окружения.
+                        // На мобильных оставляем тени от мебели выключенными ради стабильного FPS.
+                        c.castShadow = !isMobile3d;
+                        c.receiveShadow = !isMobile3d;
                         c.frustumCulled = true;
                         var mats = Array.isArray(c.material) ? c.material : (c.material ? [c.material] : []);
                         mats.forEach(function (m) {
                             if (!m) return;
+                            // GLTFLoader уже задаёт корректный color space для PBR-текстур.
+                            // Сохраняем исходные metalness/roughness/normal/occlusion карты модели.
                             if (m.map && THREE.sRGBEncoding) m.map.encoding = THREE.sRGBEncoding;
-                            // дешёвые настройки материалов
-                            if (m.metalness !== undefined) m.metalness = Math.min(m.metalness || 0, 0.35);
-                            if (m.envMapIntensity !== undefined) m.envMapIntensity = 0;
+                            if (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) {
+                                // Ранее envMapIntensity=0 и обрезка metalness убивали объём и отражения мебели.
+                                m.envMapIntensity = isMobile3d ? 0.48 : 0.82;
+                            }
                             m.needsUpdate = true;
                         });
                     }
