@@ -1374,6 +1374,12 @@
             // Все части дверного полотна и наличников должны исчезать вместе с передней стеной.
             function registerDoorOccluder(mesh, nx, nz) {
                 if (!mesh) return mesh;
+                // Isolate shared trim materials so one front-facing door cannot fade every door.
+                if (mesh.material) {
+                    mesh.material = Array.isArray(mesh.material)
+                        ? mesh.material.map(function (m) { return m && m.clone ? m.clone() : m; })
+                        : (mesh.material.clone ? mesh.material.clone() : mesh.material);
+                }
                 mesh.userData = mesh.userData || {};
                 mesh.userData.wallNormal = { x: nx, z: nz };
                 if (doorMeshList.indexOf(mesh) < 0) doorMeshList.push(mesh);
@@ -1890,14 +1896,17 @@
                     const wallH = roomH - 0.004;
                     const openings = doorsOnWall({ x: ax, y: ay }, { x: bx, y: by });
 
+                    const intNx = -Math.sin(ang), intNz = -Math.cos(ang);
                     if (!openings.length) {
-                        // Сплошная перегородка (короб с толщиной)
+                        // Сплошная перегородка (короб с толщиной), тоже участвует в боковой прозрачности.
                         const geo = new THREE.BoxGeometry(len, wallH, WALL_THK);
-                        const mesh = new THREE.Mesh(geo, intWallMat);
+                        const mesh = new THREE.Mesh(geo, intWallMat.clone ? intWallMat.clone() : intWallMat);
                         mesh.position.set(midX, wallH / 2, midZ);
                         mesh.rotation.y = ang;
                         mesh.castShadow = false;
                         mesh.receiveShadow = true;
+                        mesh.userData.wallNormal = { x: intNx, z: intNz };
+                        wallMeshList.push(mesh);
                         scene.add(mesh);
                         return;
                     }
@@ -1919,6 +1928,8 @@
                             panel.rotation.y = ang;
                             panel.castShadow = false;
                             panel.receiveShadow = true;
+                            panel.userData.wallNormal = { x: intNx, z: intNz };
+                            wallMeshList.push(panel);
                             scene.add(panel);
                         }
                         // перемычка над дверью
@@ -1930,6 +1941,8 @@
                             const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorW, topH, WALL_THK), intWallMat);
                             lintel.position.set(cxp, DOOR_H + topH / 2, czp);
                             lintel.rotation.y = ang;
+                            lintel.userData.wallNormal = { x: intNx, z: intNz };
+                            wallMeshList.push(lintel);
                             scene.add(lintel);
                         }
                         // косяки (тонкие)
@@ -1941,6 +1954,7 @@
                             const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.04, DOOR_H, WALL_THK + 0.02), frameMat2);
                             jamb.position.set(fx, DOOR_H / 2, fz);
                             jamb.rotation.y = ang;
+                            registerDoorOccluder(jamb, intNx, intNz);
                             scene.add(jamb);
                         });
                         cursorT = rightT;
@@ -1956,6 +1970,8 @@
                         panel.rotation.y = ang;
                         panel.castShadow = false;
                         panel.receiveShadow = true;
+                        panel.userData.wallNormal = { x: intNx, z: intNz };
+                        wallMeshList.push(panel);
                         scene.add(panel);
                     }
                 }
@@ -3976,6 +3992,7 @@
                 }
                 resetList(wallMeshList);
                 resetList(doorMeshList);
+                resetList(windowMeshList);
                 resetList(trimMeshList);
                 resetList(curtainMeshes);
             }
