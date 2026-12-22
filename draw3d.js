@@ -95,7 +95,7 @@
                 // если 3D уже открыт — пересобрать сцену
                 const d3 = document.getElementById('client-preview-3d');
                 if (d3 && d3.style.display !== 'none' && _clientPreviewMode === '3d') {
-                    renderClient3DRealistic().catch(function () {});
+                    renderClient3DWalkthrough().catch(function (e) { show3DPreviewError(e && e.message ? e.message : e); });
                 }
             };
             img.onerror = function () {
@@ -446,7 +446,7 @@
             const detail = document.createElement('div'); detail.textContent = String(message || 'Неизвестная ошибка').slice(0,240); detail.style.cssText = 'max-width:420px;color:#cbd5e1;overflow-wrap:anywhere;';
             const actions = document.createElement('div'); actions.style.cssText = 'display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:4px;';
             const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = '↻ Повторить'; retry.style.cssText = 'border:0;border-radius:9px;padding:10px 14px;background:#e7a44d;color:#151a21;font-weight:700;';
-            retry.onclick = function () { renderClient3DRealistic().catch(function (e) { show3DPreviewError(e && e.message ? e.message : e); }); };
+            retry.onclick = function () { showClientPreview('3d'); };
             const plan = document.createElement('button'); plan.type = 'button'; plan.textContent = 'Посмотреть 2D-план'; plan.style.cssText = 'border:1px solid #6b7788;border-radius:9px;padding:10px 14px;background:#202938;color:#fff;font-weight:600;';
             plan.onclick = function () { showClientPreview('2d'); };
             actions.appendChild(retry); actions.appendChild(plan);
@@ -504,37 +504,46 @@
             const host = document.getElementById('client-preview-3d');
             if (!host) throw new Error('Контейнер 3D не найден');
             if (!ensurePointsForPreview()) throw new Error('Нет контура помещения');
+
+            // Полностью отключаем старый WebGL-просмотр, чтобы он не оставался поверх новой сцены.
+            try { disposeThreePreview(); } catch (e) {}
+            const staleFrame = document.getElementById('dm-walkthrough-frame');
+            if (staleFrame) { try { staleFrame.src = 'about:blank'; } catch (e) {} staleFrame.remove(); }
             host.innerHTML = '';
+
             const frame = document.createElement('iframe');
             frame.id = 'dm-walkthrough-frame';
-            frame.title = 'Интерактивная 3D-визуализация помещения';
+            frame.title = 'Новая 3D-сцена Dobry Master';
             frame.allow = 'pointer-lock; fullscreen; gamepad';
             frame.referrerPolicy = 'strict-origin-when-cross-origin';
             frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;min-height:280px;border:0;background:#f4f1eb;';
-            frame.src = 'https://dobry921-ctrl.github.io/my-draw-app/scene-engine/plan-walkthrough.html?embed=1';
-            host.appendChild(frame);
             const payload = {
                 points: points.map(function(p){ return {x:Number(p.x),y:Number(p.y)}; }),
                 fixtures: (Array.isArray(fixtures) ? fixtures : []).map(function(f){ return JSON.parse(JSON.stringify(f)); }),
                 height: Number(roomHeightM) || 2.7,
                 name: 'Помещение Dobry Master'
             };
+
             await new Promise(function(resolve,reject){
-                var settled=false;
-                var timer=setTimeout(function(){finish(new Error('3D-движок не ответил за 25 секунд'));},25000);
+                var settled=false, loadCount=0;
+                var timer=setTimeout(function(){finish(new Error('Новый 3D-движок не ответил. Проверьте доступность GitHub Pages и соединение.'));},30000);
                 function cleanup(){ clearTimeout(timer); window.removeEventListener('message',onMessage); frame.removeEventListener('load',onLoad); }
                 function finish(err){ if(settled)return; settled=true; cleanup(); if(err)reject(err); else resolve(); }
                 function onMessage(ev){
                     if(ev.origin!=='https://dobry921-ctrl.github.io' || ev.source!==frame.contentWindow || !ev.data)return;
                     if(ev.data.type==='DOBRY_MASTER_PLAN_READY') finish();
-                    else if(ev.data.type==='DOBRY_MASTER_PLAN_ERROR') finish(new Error(ev.data.message||'Ошибка построения 3D-сцены'));
+                    else if(ev.data.type==='DOBRY_MASTER_PLAN_ERROR') finish(new Error(ev.data.message||'Новый 3D-движок сообщил об ошибке'));
                 }
                 function onLoad(){
+                    loadCount++;
                     try { frame.contentWindow.postMessage({type:'DOBRY_MASTER_PLAN',payload:payload},'https://dobry921-ctrl.github.io'); }
                     catch(err){ finish(err); }
                 }
+                // Сначала регистрируем обработчики, только затем загружаем iframe.
                 window.addEventListener('message',onMessage);
-                frame.addEventListener('load',onLoad,{once:true});
+                frame.addEventListener('load',onLoad);
+                host.appendChild(frame);
+                frame.src = 'https://dobry921-ctrl.github.io/my-draw-app/scene-engine/plan-walkthrough.html?embed=1&build=20261222-force-new-scene-1';
             });
         }
 
@@ -5217,7 +5226,8 @@ async function captureCeilingPhotoForKP() {
                     try { if (typeof window.scheduleProjectAutosave === 'function') window.scheduleProjectAutosave(); } catch (e) {}
                     if (window._p3dHeightTimer) clearTimeout(window._p3dHeightTimer);
                     window._p3dHeightTimer = setTimeout(function () {
-                        renderClient3DRealistic().catch(function () {});
+                        if (_clientPreviewMode === '3d') renderClient3DWalkthrough().catch(function (e) { show3DPreviewError(e && e.message ? e.message : e); });
+                        else renderClient3DRealistic().catch(function () {});
                     }, 400);
                 };
                 return b;
