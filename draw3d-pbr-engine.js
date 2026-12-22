@@ -4,11 +4,14 @@
  * Local physically based materials, procedural environment and soft shadow maps.
  * The room geometry and ceiling fixtures are generated from the user's own blueprint.
  */
-import * as THREE from 'three';
+const THREE = window.THREE;
+if (!THREE || !THREE.WebGLRenderer) {
+  throw new Error('Three.js не загружен. Проверьте подключение к CDN Three.js.');
+}
 
 let state = null;
 
-function canvasTexture(kind, size = 1024) {
+function canvasTexture(kind, size = 512) {
   const c = document.createElement('canvas'); c.width = c.height = size;
   const g = c.getContext('2d');
   if (kind === 'wood') {
@@ -33,7 +36,7 @@ function canvasTexture(kind, size = 1024) {
     }
   } else if (kind === 'plaster') {
     g.fillStyle = '#e4e0d8'; g.fillRect(0,0,size,size);
-    for (let i=0;i<28000;i++) {
+    for (let i=0;i<9000;i++) {
       const v = Math.random()>.5 ? 255 : 80;
       g.fillStyle = `rgba(${v},${v-3},${v-8},${Math.random()*.08})`;
       const s = Math.random()*2.5; g.fillRect(Math.random()*size,Math.random()*size,s,s);
@@ -47,12 +50,15 @@ function canvasTexture(kind, size = 1024) {
     for(let i=0;i<size;i+=3){g.strokeStyle='rgba(255,255,255,.10)';g.lineWidth=1;g.beginPath();g.moveTo(i,0);g.lineTo(i,size);g.stroke();}
     for(let i=0;i<size;i+=3){g.strokeStyle='rgba(60,52,44,.07)';g.lineWidth=1;g.beginPath();g.moveTo(0,i);g.lineTo(size,i);g.stroke();}
   }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=8; t.needsUpdate=true; return t;
+  const t = new THREE.CanvasTexture(c);
+  if ('colorSpace' in t && THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+  else if (THREE.sRGBEncoding) t.encoding = THREE.sRGBEncoding;
+  t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=8; t.needsUpdate=true; return t;
 }
 function makeNormalLike(source, strength=0.5) {
   const c=document.createElement('canvas'); c.width=c.height=256; const g=c.getContext('2d');
   g.fillStyle='rgb(128,128,255)';g.fillRect(0,0,256,256);
-  for(let i=0;i<8000;i++) { const x=Math.random()*256,y=Math.random()*256,v=128+(Math.random()-.5)*70*strength; g.fillStyle=`rgb(${v},${v},255)`;g.fillRect(x,y,1.5,1.5); }
+  for(let i=0;i<3500;i++) { const x=Math.random()*256,y=Math.random()*256,v=128+(Math.random()-.5)*70*strength; g.fillStyle=`rgb(${v},${v},255)`;g.fillRect(x,y,1.5,1.5); }
   const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.copy(source.repeat);return t;
 }
 function makeMaterials(maxAniso) {
@@ -248,8 +254,9 @@ export async function renderDobryPBRScene(data) {
   const bounds={minX:Math.min(...polygons.flat().map(p=>p.x)),maxX:Math.max(...polygons.flat().map(p=>p.x)),minZ:Math.min(...polygons.flat().map(p=>p.z)),maxZ:Math.max(...polygons.flat().map(p=>p.z))};
   const height=Math.max(2.2,Math.min(4,Number(data.roomHeightM)||2.7));
   const renderer=new THREE.WebGLRenderer({antialias:!isMobile,preserveDrawingBuffer:true,powerPreference:isMobile?'default':'high-performance',alpha:false,stencil:false});
-  console.info('[Dobry PBR] WebGL renderer created; local-only scene startup.');
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,isMobile?1.15:1.65));renderer.setSize(W,H);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.22;renderer.setClearColor(0xcbd7e2,1);
+  console.info('[Dobry PBR] Starting with shared Three.js runtime; no module CDN imports.');
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,isMobile?1.15:1.65));renderer.setSize(W,H);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;if ('outputColorSpace' in renderer && THREE.SRGBColorSpace) renderer.outputColorSpace=THREE.SRGBColorSpace;
+  else if (THREE.sRGBEncoding) renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.22;renderer.setClearColor(0xcbd7e2,1);
   renderer.domElement.style.cssText='position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1;touch-action:none;';host.appendChild(renderer.domElement);
   const scene=new THREE.Scene();scene.background=new THREE.Color(0xcbd7e2);scene.fog=new THREE.Fog(0xcbd7e2,14,34);
   const camera=new THREE.PerspectiveCamera(68,W/H,.05,80);
@@ -279,7 +286,8 @@ export async function renderDobryPBRScene(data) {
     const grad=eg.createLinearGradient(0,0,0,256);grad.addColorStop(0,'#8ca8c4');grad.addColorStop(.48,'#e8edf0');grad.addColorStop(.72,'#b9c5ce');grad.addColorStop(1,'#46515d');eg.fillStyle=grad;eg.fillRect(0,0,512,256);
     eg.fillStyle='rgba(255,246,224,.92)';eg.fillRect(78,48,92,70);eg.fillRect(350,58,78,58);
     eg.fillStyle='rgba(255,255,255,.48)';eg.fillRect(82,52,84,62);eg.fillRect(354,62,70,50);
-    const envSource=new THREE.CanvasTexture(envCanvas);envSource.mapping=THREE.EquirectangularReflectionMapping;envSource.colorSpace=THREE.SRGBColorSpace;
+    const envSource=new THREE.CanvasTexture(envCanvas);envSource.mapping=THREE.EquirectangularReflectionMapping;if ('colorSpace' in envSource && THREE.SRGBColorSpace) envSource.colorSpace=THREE.SRGBColorSpace;
+    else if (THREE.sRGBEncoding) envSource.encoding=THREE.sRGBEncoding;
     pmrem=new THREE.PMREMGenerator(renderer);pmrem.compileEquirectangularShader();envTexture=pmrem.fromEquirectangular(envSource).texture;scene.environment=envTexture;envSource.dispose();
   } catch(envErr) { console.warn('Local environment fallback',envErr); }
   scene.userData.dmDayEnv=envTexture;scene.userData.dmNightEnv=envTexture;
