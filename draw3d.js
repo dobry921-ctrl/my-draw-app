@@ -1354,6 +1354,8 @@
                 metalness: usePbrFloor ? 1.0 : 0.0,
                 roughnessMap: usePbrFloor ? pbrFloorMaps.arm : null,
                 metalnessMap: usePbrFloor ? pbrFloorMaps.arm : null,
+                aoMap: usePbrFloor ? pbrFloorMaps.arm : null,
+                aoMapIntensity: usePbrFloor ? 0.5 : 1.0,
                 normalMap: usePbrFloor ? pbrFloorMaps.normal : null,
                 normalScale: usePbrFloor ? new THREE.Vector2(0.42, 0.42) : new THREE.Vector2(1, 1),
                 bumpMap: usePbrFloor ? null : floorTexActive,
@@ -1380,6 +1382,7 @@
                     uvs.push(pos.getX(i) / tileMX, pos.getZ(i) / tileMZ);
                 }
                 floorGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+                if (usePbrFloor && floorGeo.attributes.uv) floorGeo.setAttribute('uv2', floorGeo.attributes.uv.clone());
                 const floorMesh = new THREE.Mesh(floorGeo, floorMat);
                 floorMesh.receiveShadow = true;
                 scene.add(floorMesh);
@@ -1397,6 +1400,8 @@
                 metalness: pbrWallMaps ? 1.0 : 0.0,
                 roughnessMap: pbrWallMaps ? pbrWallMaps.arm : null,
                 metalnessMap: pbrWallMaps ? pbrWallMaps.arm : null,
+                aoMap: pbrWallMaps ? pbrWallMaps.arm : null,
+                aoMapIntensity: pbrWallMaps ? 0.35 : 1.0,
                 normalMap: pbrWallMaps ? pbrWallMaps.normal : null,
                 normalScale: pbrWallMaps ? new THREE.Vector2(0.28, 0.28) : new THREE.Vector2(1, 1),
                 bumpMap: pbrWallMaps ? null : wallTexture,
@@ -1486,6 +1491,7 @@
                     uv.setXY(i, uv.getX(i) * (w / WALL_TILE_X), uv.getY(i) * (h / WALL_TILE_Y));
                 }
                 uv.needsUpdate = true;
+                if (pbrWallMaps && geo.attributes.uv) geo.setAttribute('uv2', geo.attributes.uv.clone());
                 return geo;
             }
             function addWallPanel(midX, midZ, ang, ux, uz, alongOff, yCenter, w, h, mat) {
