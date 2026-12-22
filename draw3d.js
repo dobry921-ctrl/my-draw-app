@@ -513,7 +513,7 @@
 
             const frame = document.createElement('iframe');
             frame.id = 'dm-walkthrough-frame';
-            frame.title = 'Новая 3D-сцена Dobry Master';
+            frame.title = 'Архитектурная 3D-сцена Dobry Master';
             frame.allow = 'pointer-lock; fullscreen; gamepad';
             frame.referrerPolicy = 'strict-origin-when-cross-origin';
             frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;min-height:280px;border:0;background:#f4f1eb;';
@@ -543,7 +543,7 @@
                 window.addEventListener('message',onMessage);
                 frame.addEventListener('load',onLoad);
                 host.appendChild(frame);
-                frame.src = 'https://dobry921-ctrl.github.io/my-draw-app/scene-engine/plan-walkthrough.html?embed=1&build=20261222-room-assets-5';
+                frame.src = 'https://dobry921-ctrl.github.io/my-draw-app/scene-engine/architect3d-viewer.html?embed=1&build=20261222-architect3d-1';
             });
         }
 
