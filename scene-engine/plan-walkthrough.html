@@ -1480,6 +1480,7 @@ import {PointerLockControls} from 'three/addons/controls/PointerLockControls.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {CSS2DRenderer, CSS2DObject} from 'three/addons/renderers/CSS2DRenderer.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 
 const stage = $('#stage'), host = $('#view3d');
 const OX = 6000, OY = 5300, H = 2.8, FOV = 45;       // plan center at the world origin, ceiling height 2.8 m
@@ -1489,6 +1490,55 @@ let dmWallSegments = [];
 let dmWalkStart = new THREE.Vector3(0, 1.6, 0);
 
 let dmPbrReady = false, dmPbrFloorMat = null, dmPbrWallMat = null, dmEnvTarget = null;
+let dmRoomModels = {}, dmRoomModelsReady = false;
+
+async function dmLoadRoomModels(){
+  if(dmRoomModelsReady) return;
+  dmRoomModelsReady = true;
+  const defs = {
+    'seoul-sofa':{width:2.2,depth:.94,height:.84},
+    'seoul-coffee-table':{width:1.12,depth:.66,height:.36},
+    'seoul-tv-console':{width:1.8,depth:.42,height:.48},
+    'seoul-rug':{width:2.1,depth:1.5,height:.018},
+    'seoul-plant':{width:.68,depth:.68,height:1.15},
+    'seoul-side-table':{width:.46,depth:.46,height:.48},
+    'seoul-floor-lamp':{width:.48,depth:.48,height:1.5}
+  };
+  const loader = new GLTFLoader();
+  await Promise.all(Object.entries(defs).map(async ([id, dimensions])=>{
+    try{
+      const gltf = await loader.loadAsync('room-assets/models/' + id + '.glb');
+      dmRoomModels[id] = {scene:gltf.scene, dimensions};
+      gltf.scene.traverse(o=>{ if(o.isMesh){o.castShadow=true;o.receiveShadow=true;} });
+    }catch(err){ console.warn('Dobry furniture asset fallback:', id, err); }
+  }));
+}
+function dmBuildRoomAssetFurniture(f){
+  const ids = {
+    sofa:'seoul-sofa', coffeetable:'seoul-coffee-table',
+    tvstand:'seoul-tv-console', rug:'seoul-rug',
+    plant:'seoul-plant', sidetable:'seoul-side-table',
+    floorlamp:'seoul-floor-lamp'
+  };
+  const id=ids[f.type], entry=id && dmRoomModels[id];
+  if(!entry) return null;
+  const g=new THREE.Group(), model=entry.scene.clone(true), d=entry.dimensions;
+  const heightByType={
+    sofa:.84,coffeetable:.36,tvstand:.48,rug:.018,
+    plant:1.15,sidetable:.48,floorlamp:1.5
+  };
+  model.scale.set(
+    (Number(f.w)||100)/100/d.width,
+    (heightByType[f.type]||d.height)/d.height,
+    (Number(f.d)||100)/100/d.depth
+  );
+  model.traverse(o=>{ if(o.isMesh){o.castShadow=true;o.receiveShadow=true;} });
+  g.add(model);
+  g.position.set(wx(f.cx),0,wz(f.cy));
+  g.rotation.y=-(Number(f.rot)||0)*Math.PI/180;
+  g.userData.fid=f.id;
+  return g;
+}
 async function dmLoadPbrMaterials(){
   if(dmPbrReady) return;
   dmPbrReady = true;
@@ -1572,14 +1622,24 @@ function dmAutoFurniture(poly){
     add('rug','Ковёр',cx,minZ+d*.57,rugW,rugD,0,'#d9cbb8');
     add('coffeetable','Журнальный столик',cx,minZ+d*.60,tableW,tableD,0,'#e8dccb');
     add('tvstand','Тумба с ТВ',cx,maxZ-Math.min(.42,d*.16),tvW,38,180,'#e2cfb4');
-    if(w>3.5) add('plant','Растение',maxX-.42,maxZ-.42,48,48,0,'#a9c39b');
+    if(w>3.5){
+      add('sidetable','Приставной столик',cx-sofaW/200-.28,sofaZ,46,46,0,'#d9c3a3');
+      add('sidetable','Приставной столик',cx+sofaW/200+.28,sofaZ,46,46,0,'#d9c3a3');
+      add('floorlamp','Торшер',cx+sofaW/200+.42,sofaZ+.15,48,48,0,'#3d3a34');
+      add('plant','Растение',maxX-.42,maxZ-.42,48,48,0,'#a9c39b');
+    }
   }else{
     const sofaX=minX+Math.min(.62,w*.23);
     add('sofa','Диван',sofaX,cz,sofaW,sofaD,-90,'#b7c4b0');
     add('rug','Ковёр',minX+w*.57,cz,rugW,rugD,-90,'#d9cbb8');
     add('coffeetable','Журнальный столик',minX+w*.60,cz,tableW,tableD,-90,'#e8dccb');
     add('tvstand','Тумба с ТВ',maxX-Math.min(.42,w*.16),cz,tvW,38,90,'#e2cfb4');
-    if(d>3.5) add('plant','Растение',maxX-.42,maxZ-.42,48,48,0,'#a9c39b');
+    if(d>3.5){
+      add('sidetable','Приставной столик',sofaX,cz-sofaW/200-.28,46,46,-90,'#d9c3a3');
+      add('sidetable','Приставной столик',sofaX,cz+sofaW/200+.28,46,46,-90,'#d9c3a3');
+      add('floorlamp','Торшер',sofaX+.15,cz+sofaW/200+.42,48,48,-90,'#3d3a34');
+      add('plant','Растение',maxX-.42,maxZ-.42,48,48,0,'#a9c39b');
+    }
   }
   return items;
 }
@@ -1627,6 +1687,7 @@ async function dmApplyPlan(raw){
   dmDynamicPlan={mapped,poly,fixtures,height:Math.max(2.2,Math.min(4.5,Number(raw.height)||2.7)),name:String(raw.name||'Комната из чертежа')};
   init();
   await dmLoadPbrMaterials();
+  await dmLoadRoomModels();
   dmWallSegments=poly.map((p,i)=>[p,poly[(i+1)%poly.length]]);
   const start=dmFindWalkStart(poly); dmWalkStart.set(start[0],1.6,start[1]);
   opt.cut=dmDynamicPlan.height;
@@ -2509,7 +2570,7 @@ function buildArch(){
 
 function buildFurn(){
   clearGroup(furnG);
-  state.furniture.forEach(f => furnG.add(buildFurniture(f)));
+  state.furniture.forEach(f => furnG.add(dmBuildRoomAssetFurniture(f) || buildFurniture(f)));
   furnG.visible = opt.furn; selKey = null; applyGrow();
 }
 
