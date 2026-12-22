@@ -1532,7 +1532,7 @@ function dmBuildRoomAssetFurniture(f){
     (heightByType[f.type]||d.height)/d.height,
     (Number(f.d)||100)/100/d.depth
   );
-  model.traverse(o=>{ if(o.isMesh){o.castShadow=true;o.receiveShadow=true;} });
+  model.traverse(o=>{ if(o.isMesh){o.userData.roomAssetOwned=true;o.castShadow=true;o.receiveShadow=true;} });
   g.add(model);
   g.position.set(wx(f.cx),0,wz(f.cy));
   g.rotation.y=-(Number(f.rot)||0)*Math.PI/180;
@@ -2456,7 +2456,7 @@ function buildFurniture(f){
 }
 
 /* ======================= Building ======================= */
-function clearGroup(g){ g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); g.clear(); }
+function clearGroup(g){ g.traverse(o => { if (o.geometry && !o.userData.roomAssetOwned) o.geometry.dispose(); }); g.clear(); }
 function wallBox([x0, y0, x1, y1], yb, yt, m){
   if (yt - yb <= .001) return;
   const o = new THREE.Mesh(new THREE.BoxGeometry(M(x1-x0), yt-yb, M(y1-y0)), m || [wallMat, wallMat, capMat, wallMat, wallMat, wallMat]);
