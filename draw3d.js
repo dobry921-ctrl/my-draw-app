@@ -1368,7 +1368,17 @@
             // Стены/двери/плинтусы с нормалями — для режима «Вид сбоку» (передние прозрачные)
             const wallMeshList = [];
             const doorMeshList = [];
+            const windowMeshList = [];
             const trimMeshList = []; // плинтус + галтель
+
+            // Все части дверного полотна и наличников должны исчезать вместе с передней стеной.
+            function registerDoorOccluder(mesh, nx, nz) {
+                if (!mesh) return mesh;
+                mesh.userData = mesh.userData || {};
+                mesh.userData.wallNormal = { x: nx, z: nz };
+                if (doorMeshList.indexOf(mesh) < 0) doorMeshList.push(mesh);
+                return mesh;
+            }
             if (floorGeo) {
                 const pos = floorGeo.attributes.position;
                 const uvs = [];
@@ -1593,11 +1603,13 @@
                             midZ + uz * (wOff + sgn * half) + nz * dRev / 2
                         );
                         rv.rotation.y = ang;
+                        registerDoorOccluder(rv, nx, nz);
                         scene.add(rv);
                     });
                     const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorOpen.w + 0.04, 0.02, dRev), trimMat);
                     lintel.position.set(midX + ux * wOff + nx * dRev / 2, doorOpen.h, midZ + uz * wOff + nz * dRev / 2);
                     lintel.rotation.y = ang;
+                    registerDoorOccluder(lintel, nx, nz);
                     scene.add(lintel);
 
                     // Наличник (плоская рамка вокруг проёма на лицевой стене) —
@@ -1612,6 +1624,7 @@
                             midZ + uz * (wOff + sgn * (half + casingW / 2 - 0.006)) + nz * (casingT / 2 + 0.001)
                         );
                         cs.rotation.y = ang;
+                        registerDoorOccluder(cs, nx, nz);
                         scene.add(cs);
                     });
                     const casingTop = new THREE.Mesh(new THREE.BoxGeometry(doorOpen.w + casingW * 2, casingW, casingT), trimMat);
@@ -1621,6 +1634,7 @@
                         midZ + uz * wOff + nz * (casingT / 2 + 0.001)
                     );
                     casingTop.rotation.y = ang;
+                    registerDoorOccluder(casingTop, nx, nz);
                     scene.add(casingTop);
 
                     // Дверное полотно — раньше проём был просто пустой дырой в
@@ -1684,8 +1698,7 @@
                         core.rotation.y = ang;
                         core.castShadow = false;
                         core.receiveShadow = true;
-                        core.userData.wallNormal = { x: nx, z: nz };
-                        doorMeshList.push(core);
+                        registerDoorOccluder(core, nx, nz);
                         scene.add(core);
 
                         const frontMat = new THREE.MeshPhongMaterial({ map: makeDoorTexture(), shininess: 32, specular: 0x2a2a2a });
@@ -1697,8 +1710,7 @@
                         );
                         front.rotation.y = ang;
                         front.receiveShadow = true;
-                        front.userData.wallNormal = { x: nx, z: nz };
-                        doorMeshList.push(front);
+                        registerDoorOccluder(front, nx, nz);
                         scene.add(front);
 
                         // Ручка со стороны, противоположной дверной коробке-петле
@@ -1710,6 +1722,7 @@
                         rosette.rotation.x = Math.PI / 2;
                         rosette.position.set(hx, 1.0, hz);
                         rosette.rotation.y = ang;
+                        registerDoorOccluder(rosette, nx, nz);
                         scene.add(rosette);
                         const lever = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.11, 10), handleMat);
                         lever.rotation.z = Math.PI / 2;
@@ -1719,6 +1732,7 @@
                             hz + nz * 0.05 - uz * 0.02
                         );
                         lever.rotation.y = ang;
+                        registerDoorOccluder(lever, nx, nz);
                         scene.add(lever);
 
                         // Петли — тонкие пластины у противоположного (петлевого) края
@@ -1732,6 +1746,7 @@
                                 midZ + uz * (wOff + hingeSide) + nz * (leafDepthOffset + leafThk / 2 + 0.004)
                             );
                             hinge.rotation.y = ang;
+                            registerDoorOccluder(hinge, nx, nz);
                             scene.add(hinge);
                         });
                     })();
@@ -1993,16 +2008,19 @@
                 const leaf = new THREE.Mesh(new THREE.BoxGeometry(doorW, doorH, 0.04), leafMat);
                 leaf.position.set(mx + nx * d, doorH / 2, mz + nz * d);
                 leaf.rotation.y = doorEdge.ang;
+                registerDoorOccluder(leaf, nx, nz);
                 scene.add(leaf);
                 // Верхняя и нижняя филёнка (углубления)
                 const panelMat = new THREE.MeshPhongMaterial({ map: woodTex, color: 0xc9a06e, shininess: 18, side: THREE.DoubleSide });
                 const p1 = new THREE.Mesh(new THREE.BoxGeometry(doorW * 0.62, 0.7, 0.02), panelMat);
                 p1.position.set(mx + nx * (d + 0.025), 0.55, mz + nz * (d + 0.025));
                 p1.rotation.y = doorEdge.ang;
+                registerDoorOccluder(p1, nx, nz);
                 scene.add(p1);
                 const p2 = new THREE.Mesh(new THREE.BoxGeometry(doorW * 0.62, 0.75, 0.02), panelMat);
                 p2.position.set(mx + nx * (d + 0.025), 1.45, mz + nz * (d + 0.025));
                 p2.rotation.y = doorEdge.ang;
+                registerDoorOccluder(p2, nx, nz);
                 scene.add(p2);
                 // Наличники — на плоскости стены вокруг проёма (не на полотне)
                 const fw = 0.08;           // ширина наличника
@@ -2016,6 +2034,7 @@
                     );
                     m.rotation.y = doorEdge.ang;
                     m.castShadow = false;
+                    registerDoorOccluder(m, nx, nz);
                     scene.add(m);
                 }
                 // боковые стойки: от пола до верха проёма
@@ -2027,9 +2046,11 @@
                 const hBase = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.1, 0.02), metalMat);
                 hBase.position.set(mx + nx * (d + 0.04) + tx * (doorW * 0.3), 1.0, mz + nz * (d + 0.04) + tz * (doorW * 0.3));
                 hBase.rotation.y = doorEdge.ang;
+                registerDoorOccluder(hBase, nx, nz);
                 scene.add(hBase);
                 const hKnob = new THREE.Mesh(new THREE.SphereGeometry(0.022, 12, 12), metalMat);
                 hKnob.position.set(mx + nx * (d + 0.055) + tx * (doorW * 0.3), 1.0, mz + nz * (d + 0.055) + tz * (doorW * 0.3));
+                registerDoorOccluder(hKnob, nx, nz);
                 scene.add(hKnob);
             }
 
@@ -2038,6 +2059,17 @@
             const ceilReflectMats = []; // глянцевые материалы потолка — отражение зависит от дня/ночи
             const viewMatsList = []; // {mat, day, night} — вид за каждым окном, меняется день/ночь
             const windowDayLightsAll = [];
+            function addWindowOccluder(mesh, windowEdge) {
+                if (!mesh) return mesh;
+                mesh.userData = mesh.userData || {};
+                mesh.userData.wallNormal = {
+                    x: -Math.sin(windowEdge.ang),
+                    z: -Math.cos(windowEdge.ang)
+                };
+                windowMeshList.push(mesh);
+                scene.add(mesh);
+                return mesh;
+            }
             windowEdgesList.forEach(function (windowEdge) {
               const winOpen = winOpensByEdge[windowEdge.i] || { t: 0.5, w: 1.2, h: 1.2, y: 1.35 };
               if (windowEdge.len > 0.7) {
@@ -2062,7 +2094,7 @@
                     const m = new THREE.Mesh(new THREE.BoxGeometry(f.w, f.h, 0.05), frameMat);
                     m.position.set(mx + nx * 0.03 + tx * f.ox, f.y, mz + nz * 0.03 + tz * f.ox);
                     m.rotation.y = windowEdge.ang;
-                    scene.add(m);
+                    addWindowOccluder(m, windowEdge);
                 });
                 // Вечер (закат), не глубокая ночь
                 // Закатный город: два плана застройки, дымка, блики окон
@@ -2317,7 +2349,7 @@
                 // иначе неактивная текстура каждый раз копилась бы в памяти GPU.
                 view.userData.dayTex = dayViewTex;
                 view.userData.nightTex = nightViewTex;
-                scene.add(view);
+                addWindowOccluder(view, windowEdge);
                 viewMatsList.push({ mat: viewMat, day: dayViewTex, night: nightViewTex });
                 // Настоящее стекло поверх вида: лёгкий голубоватый тон + отражение
                 // комнаты (подключается ниже к кубической камере) — без этого
@@ -2335,7 +2367,7 @@
                 glassPane.position.set(mx + nx * 0.028, winY, mz + nz * 0.028);
                 glassPane.rotation.y = windowEdge.ang;
                 glassPane.renderOrder = 1;
-                scene.add(glassPane);
+                addWindowOccluder(glassPane, windowEdge);
                 glassMats.push(glassMat);
                 // блик стекла — окно перестаёт выглядеть «дыркой с картинкой»
                 (function addGlassSheen() {
@@ -2369,7 +2401,7 @@
                     sheen.position.set(mx + nx * 0.032, winY, mz + nz * 0.032);
                     sheen.rotation.y = windowEdge.ang;
                     sheen.renderOrder = 2;
-                    scene.add(sheen);
+                    addWindowOccluder(sheen, windowEdge);
                 })();
                 // Переплёт: одна горизонтальная перекладина всегда, вертикальных —
                 // одна для узкого окна, две (деление на трети) для широкого —
@@ -2382,20 +2414,20 @@
                     const barH = new THREE.Mesh(new THREE.BoxGeometry(winW * 0.94, 0.03, 0.032), frameMat);
                     barH.position.set(mx + nx * 0.035, winY + oy, mz + nz * 0.035);
                     barH.rotation.y = windowEdge.ang;
-                    scene.add(barH);
+                    addWindowOccluder(barH, windowEdge);
                 });
                 const vBars = winW > 1.15 ? [-winW / 6, winW / 6] : [0];
                 vBars.forEach(function (ox) {
                     const barV = new THREE.Mesh(new THREE.BoxGeometry(0.03, winH * 0.94, 0.032), frameMat);
                     barV.position.set(mx + nx * 0.035 + tx * ox, winY, mz + nz * 0.035 + tz * ox);
                     barV.rotation.y = windowEdge.ang;
-                    scene.add(barV);
+                    addWindowOccluder(barV, windowEdge);
                 });
                 // подоконник внутрь комнаты
                 const sill = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.12, 0.035, 0.12), sillMat);
                 sill.position.set(mx + nx * 0.06, winY - winH / 2 - 0.02, mz + nz * 0.06);
                 sill.rotation.y = windowEdge.ang;
-                scene.add(sill);
+                addWindowOccluder(sill, windowEdge);
                 // откосы (лёгкие)
                 const slopeMat = new THREE.MeshLambertMaterial({ color: 0xf5f0e8 });
                 [-1, 1].forEach(function (side) {
@@ -2406,7 +2438,7 @@
                         mz + nz * 0.03 + tz * side * (winW / 2 + 0.04)
                     );
                     slope.rotation.y = windowEdge.ang;
-                    scene.add(slope);
+                    addWindowOccluder(slope, windowEdge);
                 });
                 // Свет из окна — только днём; ночью гасится через windowDayLights.
                 // Раньше цель луча стояла почти строго по нормали к окну, поэтому
@@ -3888,9 +3920,10 @@
                         setMeshGhost(m, isFrontOccluder(m, cam, cx, cz), opacity);
                     });
                 }
-                applyList(wallMeshList, 0.06);
-                applyList(doorMeshList, 0.06);
-                applyList(trimMeshList, 0.06); // плинтус/галтель на передних стенах
+                applyList(wallMeshList, 0.055);
+                applyList(doorMeshList, 0.055);
+                applyList(windowMeshList, 0.055);
+                applyList(trimMeshList, 0.055); // плинтус/галтель на передних стенах
                 if (curtainMeshes && curtainMeshes.length) {
                     curtainMeshes.forEach(function (m) {
                         setMeshGhost(m, true, 0.08);
