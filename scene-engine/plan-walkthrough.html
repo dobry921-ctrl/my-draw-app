@@ -1532,6 +1532,7 @@ function dmApplyPlan(raw){
   dmWallSegments=poly.map((p,i)=>[p,poly[(i+1)%poly.length]]);
   const start=dmFindWalkStart(poly); dmWalkStart.set(start[0],1.6,start[1]);
   opt.cut=dmDynamicPlan.height;
+  opt.labels=false;
   state.furniture=[];
   state.rooms={}; ROOMS.forEach(r=>state.rooms[r.id]={name:r.name,mat:r.mat});
   state.demolished=[];
@@ -2628,7 +2629,8 @@ function setMode(m){
   opt.mode = m; syncModeBtns();
   if (m === 'walk'){
     window.select(null);
-    if (opt.cut < H){ opt.cut = H; syncCutBtns(); sync(); }
+    const walkCeiling = dmDynamicPlan ? dmDynamicPlan.height : H;
+    if (opt.cut < walkCeiling){ opt.cut = walkCeiling; syncCutBtns(); sync(); }
     orbit.enabled = false; fly = null;
     if(dmDynamicPlan){ camera.position.copy(dmWalkStart); camera.lookAt(dmWalkStart.x+1,1.5,dmWalkStart.z); }
     else { camera.position.set(wx(4200), 1.6, wz(8755)); camera.lookAt(wx(7000), 1.5, wz(8755)); }
