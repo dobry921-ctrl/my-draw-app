@@ -531,7 +531,13 @@
                 } catch (e) {
                     console.error('3D preview initialization failed:', e);
                     var msg = (e && e.message) ? String(e.message).slice(0, 240) : String(e || 'ошибка');
+                    hide3DLoadingScreen();
                     show3DPreviewError(msg);
+                } finally {
+                    // Loading overlay is attached to #client-preview-host, while
+                    // the PBR renderer mounts into #client-preview-3d. Always
+                    // remove the overlay or it will cover the successfully built scene.
+                    hide3DLoadingScreen();
                 }
             } else {
                 disposeThreePreview();
