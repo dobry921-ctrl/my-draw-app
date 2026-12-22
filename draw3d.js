@@ -3466,8 +3466,8 @@
                     if (c.isMesh) {
                         // Реальные GLB-материалы должны получать отражения от PBR-окружения.
                         // На мобильных оставляем тени от мебели выключенными ради стабильного FPS.
-                        c.castShadow = !isMobile3d;
-                        c.receiveShadow = !isMobile3d;
+                        c.castShadow = false;
+                        c.receiveShadow = false;
                         c.frustumCulled = true;
                         var mats = Array.isArray(c.material) ? c.material : (c.material ? [c.material] : []);
                         mats.forEach(function (m) {
@@ -3476,8 +3476,8 @@
                             // Сохраняем исходные metalness/roughness/normal/occlusion карты модели.
                             if (m.map && THREE.sRGBEncoding) m.map.encoding = THREE.sRGBEncoding;
                             if (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) {
-                                // Ранее envMapIntensity=0 и обрезка metalness убивали объём и отражения мебели.
-                                m.envMapIntensity = isMobile3d ? 0.48 : 0.82;
+                                // Keep furniture reflections subtle to avoid an artificial glossy look.
+                                m.envMapIntensity = 0.22;
                             }
                             m.needsUpdate = true;
                         });
