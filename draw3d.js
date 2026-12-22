@@ -763,7 +763,7 @@
         }
 
         /** Реалистичный 3D: вид снизу вверх, стены, пол, горящий свет. */
-        async function renderClient3DRealistic() {
+        async async function renderClient3DRealistic() {
             if (!ensurePointsForPreview() && !(isApartmentPlan && aptRooms && aptRooms.length)) {
                 throw new Error('Нет контура комнаты для 3D. Постройте потолок и повторите.');
             }
