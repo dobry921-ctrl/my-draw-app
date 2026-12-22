@@ -784,7 +784,10 @@
             // Полностью отдельный PBR-рендерер. Старый renderer ниже оставлен
             // только для отката разработки и в штатном сценарии не запускается.
             disposeThreePreview();
-            const pbrModule = await import('./draw3d-pbr-engine.js?v=20261222-pbr1');
+            const pbrModule = await Promise.race([
+                import('./draw3d-pbr-engine.js?v=20261222-local1'),
+                new Promise(function (_, reject) { setTimeout(function () { reject(new Error('Загрузка модуля 3D заняла больше 15 секунд. Проверьте доступ к cdn.jsdelivr.net и публикацию draw3d-pbr-engine.js.')); }, 15000); })
+            ]);
             await pbrModule.renderDobryPBRScene({
                 points: (points || []).map(p => ({ x: Number(p.x), y: Number(p.y), letter: p.letter })),
                 fixtures: (fixtures || []).map(f => JSON.parse(JSON.stringify(f))),
