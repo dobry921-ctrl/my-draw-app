@@ -535,7 +535,6 @@
                 }
                 window.addEventListener('message',onMessage);
                 frame.addEventListener('load',onLoad,{once:true});
-                if(frame.contentDocument && frame.contentDocument.readyState==='complete') onLoad();
             });
         }
 
