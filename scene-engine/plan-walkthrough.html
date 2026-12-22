@@ -1489,7 +1489,7 @@ let dmDynamicPlan = null;
 let dmWallSegments = [];
 let dmWalkStart = new THREE.Vector3(0, 1.6, 0);
 
-let dmPbrReady = false, dmPbrFloorMat = null, dmPbrWallMat = null, dmEnvTarget = null;
+let dmPbrReady = false, dmPbrFloorMat = null, dmPbrWallMat = null, dmEnvTarget = null, dmEnvDayTarget = null, dmEnvNightTarget = null;
 let dmRoomModels = {}, dmRoomModelsReady = false;
 
 async function dmLoadRoomModels(){
@@ -1575,19 +1575,22 @@ async function dmLoadPbrMaterials(){
     });
   }catch(err){ console.warn('Dobry PBR wall fallback:', err); }
   try{
-    const env = await loader.loadAsync('../assets/pbr/environment-day.jpg');
-    env.mapping = THREE.EquirectangularReflectionMapping;
-    env.colorSpace = THREE.SRGBColorSpace;
+    const [dayEnv, nightEnv] = await Promise.all([
+      loader.loadAsync('../assets/pbr/environment-day.jpg'),
+      loader.loadAsync('../assets/pbr/environment-night.jpg')
+    ]);
+    dayEnv.mapping = nightEnv.mapping = THREE.EquirectangularReflectionMapping;
+    dayEnv.colorSpace = nightEnv.colorSpace = THREE.SRGBColorSpace;
     const pmrem = new THREE.PMREMGenerator(renderer);
-    const target = pmrem.fromEquirectangular(env);
-    pmrem.dispose(); env.dispose();
-    if(dmEnvTarget) dmEnvTarget.dispose();
-    dmEnvTarget = target;
-    envTex = target.texture;
-    scene.environment = target.texture;
+    dmEnvDayTarget = pmrem.fromEquirectangular(dayEnv);
+    dmEnvNightTarget = pmrem.fromEquirectangular(nightEnv);
+    pmrem.dispose(); dayEnv.dispose(); nightEnv.dispose();
+    dmEnvTarget = opt.night ? dmEnvNightTarget : dmEnvDayTarget;
+    envTex = dmEnvTarget.texture;
+    scene.environment = dmEnvTarget.texture;
     matCache.forEach(m => {
       if(m.metalness > 0 || m.roughness < .5){
-        m.envMap = target.texture;
+        m.envMap = dmEnvTarget.texture;
         m.envMapIntensity = m.metalness > .5 ? .75 : .38;
         m.needsUpdate = true;
       }
@@ -2621,7 +2624,18 @@ function applyLight(){
   ground.material.color.set(opt.night ? 0x2a2e38 : 0xf2eee7);
   lampG.children.forEach(o => { if (o.isPointLight) o.intensity = opt.night ? 6 : 0; else o.material.emissiveIntensity = opt.night ? 2 : .3; });
   renderer.toneMappingExposure = opt.night ? 1.25 : 1.05;
-  envK = opt.night ? .15 : 1; matCache.forEach(m => { if (m.envMap) m.envMapIntensity = m.userData.env*envK; });
+  envK = opt.night ? .15 : 1;
+  if(dmEnvDayTarget){
+    dmEnvTarget = opt.night ? dmEnvNightTarget : dmEnvDayTarget;
+    if(dmEnvTarget){ envTex = dmEnvTarget.texture; scene.environment = dmEnvTarget.texture; }
+  }
+  matCache.forEach(m => {
+    if(m.envMap){
+      if(dmEnvTarget) m.envMap = dmEnvTarget.texture;
+      m.envMapIntensity = m.userData.env*envK;
+      m.needsUpdate = true;
+    }
+  });
   const h = Math.floor(opt.hour), m = Math.round((opt.hour - h)*60);
   $('#sunT').textContent = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
 }
