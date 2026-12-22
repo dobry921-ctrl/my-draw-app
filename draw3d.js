@@ -333,28 +333,14 @@
                 });
             }
 
-            var threeUrls = [
-                'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js',
-                'https://unpkg.com/three@0.128.0/build/three.min.js',
-                'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js'
-            ];
-            var dracoUrls = [
-                'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js',
-                'https://unpkg.com/three@0.128.0/examples/js/loaders/DRACOLoader.js'
-            ];
-            var gltfUrls = [
-                'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js',
-                'https://unpkg.com/three@0.128.0/examples/js/loaders/GLTFLoader.js'
-            ];
+            // Three.js is vendored in this repository: Telegram WebView does not
+            // need to reach jsDelivr/unpkg/CDN to start the 3D preview.
+            var threeUrls = ['./vendor/three-r128.min.js'];
 
-            _threeJsLoadPromise = raceScripts(threeUrls, 6000).then(function () {
-                if (!window.THREE) throw new Error('Three.js не загрузился');
-                // DRACO не блокирует: пробуем быстро, иначе идём дальше
-                return raceScripts(dracoUrls, 4000).catch(function () { return null; });
-            }).then(function () {
-                return raceScripts(gltfUrls, 5000).catch(function () { return null; });
-            }).then(function () {
-                if (!window.THREE.WebGLRenderer) throw new Error('Three.js без WebGLRenderer');
+            _threeJsLoadPromise = raceScripts(threeUrls, 12000).then(function () {
+                if (!window.THREE || !window.THREE.WebGLRenderer) {
+                    throw new Error('Локальный Three.js загружен некорректно');
+                }
                 return window.THREE;
             }).catch(function (e) {
                 _threeJsLoadPromise = null;
@@ -790,7 +776,7 @@
             ]);
             if (!THREE || !THREE.WebGLRenderer) throw new Error('Three.js загружен некорректно.');
             const pbrModule = await Promise.race([
-                import('./draw3d-pbr-engine.js?v=20261222-global2'),
+                import('./draw3d-pbr-engine.js?v=20261222-vendor3'),
                 new Promise(function (_, reject) { setTimeout(function () { reject(new Error('Локальный 3D-модуль не загрузился за 10 секунд. Проверьте публикацию draw3d-pbr-engine.js.')); }, 10000); })
             ]);
             await pbrModule.renderDobryPBRScene({
