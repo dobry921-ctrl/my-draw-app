@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#17191d">
+<title>Dobry Master · Architect3D</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,Segoe UI,Arial,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#17191d;color:#fff}
+#app{position:fixed;inset:0;display:flex;flex-direction:column}
+#toolbar{height:48px;flex:0 0 48px;display:flex;align-items:center;gap:8px;padding:6px 10px;background:rgba(20,22,26,.94);border-bottom:1px solid #34383f;z-index:5}
+#brand{font-size:13px;font-weight:700;letter-spacing:.03em;margin-right:auto;color:#f2eee7}
+button{border:1px solid #555b65;background:#292d34;color:#fff;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:600;cursor:pointer}
+button.primary{background:#d7b889;border-color:#d7b889;color:#17191d}
+button:disabled{opacity:.45}
+#viewport{position:relative;flex:1;min-height:0;overflow:hidden;background:#d9d5ce}
+#viewer{position:absolute;inset:0;overflow:hidden;touch-action:none}
+#viewer canvas{display:block;width:100%;height:100%;outline:0;touch-action:none}
+#hidden-plan{position:absolute;left:-10000px;top:-10000px;width:2px;height:2px;opacity:0;pointer-events:none}
+#loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;background:#1b1e23;z-index:8;color:#e8e4dc;font-size:14px}
+#loading.error{color:#ffb6ad}
+#hint{position:absolute;left:50%;top:14px;transform:translateX(-50%);padding:8px 12px;border-radius:10px;background:rgba(15,17,20,.72);font-size:12px;pointer-events:none;z-index:3;white-space:nowrap}
+#walk-ui{display:none;position:absolute;inset:0;z-index:4;pointer-events:none}
+#exit-walk{position:absolute;top:12px;right:12px;pointer-events:auto}
+#joystick{position:absolute;left:24px;bottom:28px;width:116px;height:116px;border:1px solid rgba(255,255,255,.55);border-radius:50%;background:rgba(15,17,20,.22);pointer-events:auto;touch-action:none}
+#stick{position:absolute;width:48px;height:48px;left:33px;top:33px;border-radius:50%;background:rgba(245,239,226,.78);box-shadow:0 2px 12px #0006;pointer-events:none}
+#look-zone{position:absolute;right:0;top:70px;bottom:0;width:56%;pointer-events:auto;touch-action:none}
+#look-label{position:absolute;right:18px;bottom:22px;color:#fff9;font-size:11px;text-shadow:0 1px 3px #000;pointer-events:none}
+#footer{height:28px;flex:0 0 28px;background:#17191d;color:#a8adb5;display:flex;align-items:center;padding:0 10px;font-size:10px}
+@media (pointer:coarse){#toolbar{height:44px;flex-basis:44px;padding:5px 7px;gap:5px}button{padding:7px 9px}#hint{top:8px;font-size:11px}#joystick{left:18px;bottom:22px;width:108px;height:108px}#stick{left:30px;top:30px}#look-label{bottom:15px}}
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.185.1/examples/jsm/",
+    "bezier-js": "https://esm.sh/bezier-js@6.1.4"
+  }
+}
+</script>
+</head>
+<body>
+<div id="app">
+  <header id="toolbar">
+    <div id="brand">DOBRY MASTER · ARCHITECT3D</div>
+    <button id="overview">Обзор</button>
+    <button id="walk" class="primary" disabled>Прогулка</button>
+    <button id="lights" disabled>Свет: вкл.</button>
+  </header>
+  <main id="viewport">
+    <canvas id="hidden-plan" width="2" height="2"></canvas>
+    <div id="viewer"></div>
+    <div id="loading">Загружаем архитектурную сцену…</div>
+    <div id="hint">Обзор комнаты · нажмите «Прогулка», чтобы войти внутрь</div>
+    <div id="walk-ui">
+      <button id="exit-walk">Выйти из прогулки</button>
+      <div id="joystick"><div id="stick"></div></div>
+      <div id="look-zone"></div>
+      <div id="look-label">Проведите пальцем, чтобы осмотреться</div>
+    </div>
+  </main>
+  <footer id="footer">Динамическая геометрия комнаты · материалы PBR · камера от первого лица</footer>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import {BlueprintCore} from 'https://cdn.jsdelivr.net/gh/amitukind/architect3d@52d9a6f7c8a13e6372efb4aadb181ffc6a066091/src/scripts/blueprint_core.js';
+import {Main} from 'https://cdn.jsdelivr.net/gh/amitukind/architect3d@52d9a6f7c8a13e6372efb4aadb181ffc6a066091/src/scripts/three/main.js';
+import {Configuration} from 'https://cdn.jsdelivr.net/gh/amitukind/architect3d@52d9a6f7c8a13e6372efb4aadb181ffc6a066091/src/scripts/core/configuration.js';
+import {AssetResolver} from 'https://cdn.jsdelivr.net/gh/amitukind/architect3d@52d9a6f7c8a13e6372efb4aadb181ffc6a066091/src/scripts/core/asset_resolver.js';
+import {createRenderProfile, RENDER_STUDIO} from 'https://cdn.jsdelivr.net/gh/amitukind/architect3d@52d9a6f7c8a13e6372efb4aadb181ffc6a066091/src/scripts/core/render_profile.js';
+import {EVENT_ITEM_LOADED} from 'https://cdn.jsdelivr.net/gh/amitukind/architect3d@52d9a6f7c8a13e6372efb4aadb181ffc6a066091/src/scripts/core/events.js';
+
+const SOURCE='https://cdn.jsdelivr.net/gh/amitukind/architect3d@52d9a6f7c8a13e6372efb4aadb181ffc6a066091/public/';
+const $=id=>document.getElementById(id);
+let blueprint=null,fixtureGroup=null,walk=false,mobile=false,lightsEnabled=true;
+let polygon=[],roomHeight=270,heldKeys=new Set(),lastLook=null;
+const origin=location.origin;
+function send(type,extra={}){try{parent.postMessage({type,...extra},origin)}catch(e){}}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+function pointInside(x,z,poly){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(((a.y>z)!==(b.y>z))&&(x<(b.x-a.x)*(z-a.y)/(b.y-a.y)+a.x))inside=!inside;}return inside}
+function distanceToSegment(x,z,a,b){const dx=b.x-a.x,dz=b.y-a.y,t=clamp(((x-a.x)*dx+(z-a.y)*dz)/(dx*dx+dz*dz||1),0,1);return Math.hypot(x-a.x-t*dx,z-a.y-t*dz)}
+function safePoint(poly){
+  let sx=0,sz=0;poly.forEach(p=>{sx+=p.x;sz+=p.y});const c={x:sx/poly.length,y:sz/poly.length};
+  if(pointInside(c.x,c.y,poly)&&poly.every((p,i)=>distanceToSegment(c.x,c.y,p,poly[(i+1)%poly.length])>35))return c;
+  const xs=poly.map(p=>p.x),zs=poly.map(p=>p.y),minX=Math.min(...xs),maxX=Math.max(...xs),minZ=Math.min(...zs),maxZ=Math.max(...zs);
+  for(let step=0;step<12;step++)for(let z=minZ+(maxZ-minZ)*step/12;z<maxZ;z+=(maxZ-minZ)/12||1)for(let x=minX+(maxX-minX)*step/12;x<maxX;x+=(maxX-minX)/12||1){
+    if(pointInside(x,z,poly)&&poly.every((p,i)=>distanceToSegment(x,z,p,poly[(i+1)%poly.length])>35))return{x,y:z};
+  }
+  return c;
+}
+function makeDocument(payload){
+  const pts=(payload.points||[]).map(p=>({x:Number(p.x),y:Number(p.y)})).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));
+  if(pts.length<3)throw new Error('Для 3D-просмотра нужен замкнутый контур минимум из трёх точек.');
+  polygon=pts;
+  roomHeight=clamp((Number(payload.height)||2.7)*100,220,400);
+  const ids=pts.map((p,i)=>'dm-corner-'+i);
+  const corners={};
+  pts.forEach((p,i)=>corners[ids[i]]={x:p.x,y:p.y,elevation:roomHeight});
+  const wallTexture={url:'materials/white_plaster_02/albedo.jpg',roughnessMap:'materials/white_plaster_02/rough.jpg',stretch:false,scale:100};
+  const walls=pts.map((p,i)=>{
+    const q=pts[(i+1)%pts.length],mid={x:(p.x+q.x)/2,y:(p.y+q.y)/2};
+    return{corner1:ids[i],corner2:ids[(i+1)%pts.length],frontTexture:{...wallTexture},backTexture:{...wallTexture},wallType:'STRAIGHT',a:mid,b:mid};
+  });
+  const roomKey=ids.join(',');
+  const floorKey=ids.slice().sort().join(',');
+  const floorplan={
+    version:'2.0.0',units:'cm',corners,walls,
+    rooms:{[roomKey]:{name:payload.name||'Помещение Dobry Master',type:'Living'}},
+    wallTextures:[],floorTextures:{},
+    newFloorTextures:{[floorKey]:{url:'materials/wood_floor/albedo.jpg',roughnessMap:'materials/wood_floor/rough.jpg',stretch:false,scale:170}},
+    ceilings:{[floorKey]:{color:'#f4f3ef'}},
+    carbonSheet:{},north:0
+  };
+  const xs=pts.map(p=>p.x),zs=pts.map(p=>p.y),minX=Math.min(...xs),maxX=Math.max(...xs),minZ=Math.min(...zs),maxZ=Math.max(...zs);
+  const cx=(minX+maxX)/2,cz=(minZ+maxZ)/2,w=maxX-minX,d=maxZ-minZ;
+  const items=[];
+  if(w>285&&d>245){
+    const add=(name,type,url,x,z,rotation=0,scale=1,extra={})=>items.push({
+      id:'dm-item-'+items.length,item_name:name,item_type:type,format:'gltf',model_url:url,
+      xpos:x,ypos:0,zpos:z,rotation,scale_x:scale,scale_y:scale,scale_z:scale,fixed:true,...extra
+    });
+    add('Sofa - Grey',1,'models/js-glb/cb-rochelle-gray_baked.glb',cx,minZ+65,0,1);
+    add('Blue Rug',8,'models/js-glb/cb-blue-block-60x96.glb',cx,minZ+165,0,1);
+    add('Coffee Table - Wood',1,'models/js-glb/ik-stockholmcoffee-brown.glb',cx,minZ+175,0,1);
+    add('Floor Lamp',1,'models/js-glb/ore-3legged-white_baked.glb',minX+45,minZ+55,0,1,{lamp:{brightness:1100,at:.82}});
+    add('Plantsmall2',1,'models/gltf/plantSmall2.glb',maxX-55,maxZ-55,0,200);
+  }
+  return{floorplan,items};
+}
+function addCeilingFixtures(fixtures){
+  if(fixtureGroup){fixtureGroup.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose();}});fixtureGroup.parent?.remove(fixtureGroup);}
+  fixtureGroup=new THREE.Group();fixtureGroup.name='DobryMaster-ceiling-fixtures';
+  const y=roomHeight-2;
+  const metal=new THREE.MeshStandardMaterial({color:0xb8b8b2,metalness:.72,roughness:.28});
+  const trim=new THREE.MeshStandardMaterial({color:0xf5f2e9,metalness:.18,roughness:.3});
+  const ledMat=new THREE.MeshStandardMaterial({color:0xffe6b5,emissive:0xffc96a,emissiveIntensity:2.1,roughness:.25});
+  (fixtures||[]).forEach(f=>{
+    if(!f||!f.type)return;
+    if(f.type==='strip'&&Array.isArray(f.points)&&f.points.length>=2){
+      const curve=new THREE.CatmullRomCurve3(f.points.map(p=>new THREE.Vector3(Number(p.x),y,Number(p.y))));
+      const mesh=new THREE.Mesh(new THREE.TubeGeometry(curve,Math.max(16,f.points.length*10),.75,8,false),ledMat.clone());
+      mesh.userData.dmLight=true;fixtureGroup.add(mesh);return;
+    }
+    if(f.type==='cornice'&&typeof f.edge_index==='number'){
+      const i=f.edge_index,a=polygon[i],b=polygon[(i+1)%polygon.length];
+      if(a&&b){const curve=new THREE.LineCurve3(new THREE.Vector3(a.x,y-3,a.y),new THREE.Vector3(b.x,y-3,b.y));const mesh=new THREE.Mesh(new THREE.TubeGeometry(curve,24,.6,6,false),ledMat.clone());mesh.userData.dmLight=true;fixtureGroup.add(mesh);}
+      return;
+    }
+    if(!Number.isFinite(Number(f.x))||!Number.isFinite(Number(f.y)))return;
+    const x=Number(f.x),z=Number(f.y);
+    const body=new THREE.Mesh(new THREE.CylinderGeometry(f.type==='chandelier'?7:5,f.type==='chandelier'?7:5,2,24),f.type==='chandelier'?metal:trim);
+    body.position.set(x,y-1,z);fixtureGroup.add(body);
+    const disc=new THREE.Mesh(new THREE.CircleGeometry(f.type==='chandelier'?5:3.5,24),ledMat.clone());
+    disc.rotation.x=-Math.PI/2;disc.position.set(x,y-2.2,z);disc.userData.dmLight=true;fixtureGroup.add(disc);
+    const light=new THREE.PointLight(0xffe8c9,f.type==='chandelier'?42:22,420,2);
+    light.position.set(x,y-8,z);light.userData.dmLight=true;fixtureGroup.add(light);
+  });
+  blueprint.model.scene.getScene().add(fixtureGroup);
+}
+function setLights(flag){
+  lightsEnabled=flag;
+  if(fixtureGroup)fixtureGroup.traverse(o=>{if(o.userData.dmLight){if(o.isLight)o.visible=flag;else if(o.material){o.material.emissiveIntensity=flag?2.1:0;}}});
+  $('lights').textContent='Свет: '+(flag?'вкл.':'выкл.');
+  blueprint?.three?.render(true);
+}
+function installBoundaryGuard(){
+  const controls=blueprint.three.fpscontrols,update=controls.update.bind(controls);
+  controls.update=function(delta){
+    const p=this.getObject().position,before={x:p.x,z:p.z};
+    update(delta);
+    const x=p.x,z=p.z;
+    const inside=pointInside(x,z,polygon);
+    const tooClose=polygon.some((a,i)=>distanceToSegment(x,z,a,polygon[(i+1)%polygon.length])<22);
+    if(!inside||tooClose){p.x=before.x;p.z=before.z;this._velocity.x=0;this._velocity.z=0;}
+  };
+}
+function enterWalk(){
+  if(!blueprint||walk)return;
+  walk=true;mobile=matchMedia('(pointer:coarse)').matches;
+  const three=blueprint.three,spawn=safePoint(polygon);
+  three.fpscontrols.teleport(spawn.x,spawn.y,0);
+  three.fpscamera.rotation.order='YXZ';
+  three.fpscamera.rotation.set(0,0,0,'YXZ');
+  if(mobile){
+    three.firstpersonmode=true;three.fpscontrols.enabled=true;three.controls.enabled=false;
+    if(three.controller)three.controller.enabled=false;
+    three.skybox?.toggleEnvironment(true);
+  }else{
+    three.switchFPSMode(true);
+  }
+  $('walk-ui').style.display=mobile?'block':'none';
+  $('hint').textContent=mobile?'Левый джойстик — движение · правая часть экрана — обзор':'WASD — движение · мышь — обзор · Esc — выход';
+  $('walk').disabled=true;$('exit-walk').style.display='block';
+  three.render(true);
+}
+function exitWalk(){
+  if(!blueprint||!walk)return;
+  walk=false;releaseAllKeys();
+  blueprint.three.switchFPSMode(false);
+  $('walk-ui').style.display='none';$('hint').textContent='Обзор комнаты · нажмите «Прогулка», чтобы войти внутрь';
+  $('walk').disabled=false;
+  blueprint.three.render(true);
+}
+function releaseAllKeys(){for(const code of heldKeys)document.dispatchEvent(new KeyboardEvent('keyup',{code,bubbles:true}));heldKeys.clear();}
+function setKey(code,on){if(on&&!heldKeys.has(code)){heldKeys.add(code);document.dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true}));}else if(!on&&heldKeys.has(code)){heldKeys.delete(code);document.dispatchEvent(new KeyboardEvent('keyup',{code,bubbles:true}));}}
+function setupTouch(){
+  const pad=$('joystick'),stick=$('stick'),look=$('look-zone');let padId=null,lookId=null,padCenter=null;
+  const updatePad=e=>{
+    if(padId!==e.pointerId)return;
+    const dx=e.clientX-padCenter.x,dy=e.clientY-padCenter.y,len=Math.hypot(dx,dy),max=34,k=len>max?max/len:1;
+    stick.style.transform='translate('+dx*k+'px,'+dy*k+'px)';
+    setKey('KeyW',dy< -12);setKey('KeyS',dy>12);setKey('KeyA',dx< -12);setKey('KeyD',dx>12);
+  };
+  pad.addEventListener('pointerdown',e=>{padId=e.pointerId;pad.setPointerCapture(padId);const r=pad.getBoundingClientRect();padCenter={x:r.left+r.width/2,y:r.top+r.height/2};updatePad(e);});
+  pad.addEventListener('pointermove',updatePad);
+  const releasePad=e=>{if(padId!==e.pointerId)return;padId=null;stick.style.transform='';['KeyW','KeyA','KeyS','KeyD'].forEach(k=>setKey(k,false));};
+  pad.addEventListener('pointerup',releasePad);pad.addEventListener('pointercancel',releasePad);
+  look.addEventListener('pointerdown',e=>{lookId=e.pointerId;lastLook={x:e.clientX,y:e.clientY};look.setPointerCapture(lookId);});
+  look.addEventListener('pointermove',e=>{
+    if(lookId!==e.pointerId||!walk||!blueprint)return;
+    const dx=e.clientX-lastLook.x,dy=e.clientY-lastLook.y;lastLook={x:e.clientX,y:e.clientY};
+    const camera=blueprint.three.fpscamera;camera.rotation.order='YXZ';
+    camera.rotation.y-=dx*.004;camera.rotation.x=clamp(camera.rotation.x-dy*.004,-1.35,1.35);
+  });
+  const releaseLook=e=>{if(lookId===e.pointerId){lookId=null;lastLook=null;}};
+  look.addEventListener('pointerup',releaseLook);look.addEventListener('pointercancel',releaseLook);
+}
+async function boot(payload){
+  const {floorplan,items}=makeDocument(payload);
+  const doc=JSON.stringify({floorplan,items});
+  const configuration=new Configuration({wallHeight:roomHeight});
+  const assets=new AssetResolver({base:SOURCE});
+  blueprint=new BlueprintCore({
+    floorplannerElement:$('hidden-plan'),threeElement:$('viewer'),threeCanvasElement:null,
+    textureDir:'',widget:false,configuration,
+    renderProfile:createRenderProfile(RENDER_STUDIO),assets
+  });
+  blueprint.attachViewer(Main);
+  let loaded=0,settled=false;
+  const onItem=()=>{loaded++;if(loaded>=items.length)finishReady();};
+  function finishReady(){if(settled)return;settled=true;blueprint.model.scene.removeEventListener(EVENT_ITEM_LOADED,onItem);addCeilingFixtures(payload.fixtures||[]);installBoundaryGuard();$('loading').style.display='none';$('walk').disabled=false;send('DOBRY_MASTER_PLAN_READY',{engine:'architect3d',itemsLoaded:loaded});}
+  blueprint.model.scene.addEventListener(EVENT_ITEM_LOADED,onItem);
+  blueprint.model.loadSerialized(doc);
+  blueprint.three.centerCamera();
+  if(!items.length)requestAnimationFrame(finishReady);
+  setupTouch();
+  $('walk').addEventListener('click',enterWalk);
+  $('exit-walk').addEventListener('click',exitWalk);
+  $('overview').addEventListener('click',exitWalk);
+  $('lights').disabled=false;$('lights').addEventListener('click',()=>setLights(!lightsEnabled));
+  document.addEventListener('keydown',e=>{if(e.code==='Escape'&&walk){if(mobile)exitWalk();else setTimeout(()=>{if(!document.pointerLockElement)exitWalk();},0);}});
+  document.addEventListener('pointerlockchange',()=>{if(walk&&!mobile&&!document.pointerLockElement)exitWalk();});
+  if(items.length) setTimeout(()=>{if(!settled)finishReady();},18000);
+}
+window.addEventListener('message',ev=>{
+  if(ev.origin!==origin||ev.source!==parent||!ev.data||ev.data.type!=='DOBRY_MASTER_PLAN')return;
+  try{boot(ev.data.payload||{}).catch(err=>{console.error(err);$('loading').classList.add('error');$('loading').textContent='Не удалось построить 3D-сцену: '+(err.message||err);send('DOBRY_MASTER_PLAN_ERROR',{message:err.message||String(err)});});}
+  catch(err){$('loading').classList.add('error');$('loading').textContent='Ошибка 3D-сцены: '+(err.message||err);send('DOBRY_MASTER_PLAN_ERROR',{message:err.message||String(err)});}
+});
+window.addEventListener('error',e=>{if(!$('loading').classList.contains('error')){$('loading').classList.add('error');$('loading').textContent='Ошибка загрузки 3D-движка: '+(e.message||'неизвестная ошибка');send('DOBRY_MASTER_PLAN_ERROR',{message:e.message||'Ошибка загрузки 3D-движка'});}});
+</script>
+</body>
+</html>
