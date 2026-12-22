@@ -1,12 +1,24 @@
-# Borrowed 3D scene engine
+# Dobry Master — 3D scene engine evaluation
 
-This directory contains an unmodified copy of the MIT-licensed floorplan-3d project by wuyi.
+This folder contains two isolated engine references:
 
-- Upstream: https://github.com/wy51ai/floorplan-3d
-- Live demo: https://wy51ai.github.io/floorplan-3d/
-- Upstream revision: master at import time
-- License: MIT; see LICENSE.
+- `index.html`: the earlier floorplan-3d plan-editor prototype.
+- `walkthrough-demo.html`: a second, more suitable 3D interior engine candidate, based on **Floor Plan 3D by Hazhir** (MIT License).
 
-This is an isolated vendor copy. It is not yet connected to the Dobry Master drawing editor. The production renderer in ../draw3d.js remains unchanged. The next integration step is a geometry bridge that converts the editor's centimeter contour to room polygons/wall segments, then overlays Dobry Master ceiling fixtures and lighting. Do not present this page as the integrated customer preview until that bridge and Telegram WebView testing are complete.
+## Open the 3D walkthrough demo
 
-The upstream project uses Three.js r160 and imports its controls/addons from jsDelivr. A network connection is therefore required for its 3D mode.
+https://dobry921-ctrl.github.io/my-draw-app/scene-engine/walkthrough-demo.html
+
+In the demo, switch to **3D Scene**, then choose **Walk**. On desktop use WASD + mouse; on touch devices use the joystick and drag to look around.
+
+## Integration status
+
+The walkthrough demo is a separate evaluation copy. Its sample apartment is still the upstream example plan. It is **not yet connected** to the Dobry Master drawing coordinates, ceiling contour, fixtures, or Telegram WebApp workflow. The production editor files are deliberately unchanged.
+
+## Upstream
+
+- Project: https://github.com/hazhirrashidi/floorplan-3d
+- Live demo: https://hazhirrashidi.github.io/floorplan-3d/
+- License: MIT; see `WALKTHROUGH-LICENSE`.
+
+The demo imports Three.js 0.160.0 and its official addons from jsDelivr. A network connection is required to load those modules.
