@@ -1923,7 +1923,7 @@
                             const cT = (cursorT + leftT) / 2;
                             const cxp = aM.x + (bM.x - aM.x) * cT;
                             const czp = aM.z + (bM.z - aM.z) * cT;
-                            const panel = new THREE.Mesh(new THREE.BoxGeometry(leftLen, wallH, WALL_THK), intWallMat);
+                            const panel = new THREE.Mesh(new THREE.BoxGeometry(leftLen, wallH, WALL_THK), intWallMat.clone ? intWallMat.clone() : intWallMat);
                             panel.position.set(cxp, wallH / 2, czp);
                             panel.rotation.y = ang;
                             panel.castShadow = false;
@@ -1938,7 +1938,7 @@
                         if (topH > 0.02) {
                             const cxp = aM.x + (bM.x - aM.x) * op.t;
                             const czp = aM.z + (bM.z - aM.z) * op.t;
-                            const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorW, topH, WALL_THK), intWallMat);
+                            const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorW, topH, WALL_THK), intWallMat.clone ? intWallMat.clone() : intWallMat);
                             lintel.position.set(cxp, DOOR_H + topH / 2, czp);
                             lintel.rotation.y = ang;
                             lintel.userData.wallNormal = { x: intNx, z: intNz };
@@ -1965,7 +1965,7 @@
                         const cT = (cursorT + 1) / 2;
                         const cxp = aM.x + (bM.x - aM.x) * cT;
                         const czp = aM.z + (bM.z - aM.z) * cT;
-                        const panel = new THREE.Mesh(new THREE.BoxGeometry(rightLen, wallH, WALL_THK), intWallMat);
+                        const panel = new THREE.Mesh(new THREE.BoxGeometry(rightLen, wallH, WALL_THK), intWallMat.clone ? intWallMat.clone() : intWallMat);
                         panel.position.set(cxp, wallH / 2, czp);
                         panel.rotation.y = ang;
                         panel.castShadow = false;
