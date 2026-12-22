@@ -763,7 +763,7 @@
         }
 
         /** Реалистичный 3D: вид снизу вверх, стены, пол, горящий свет. */
-        async async function renderClient3DRealistic() {
+        async function renderClient3DRealistic() {
             if (!ensurePointsForPreview() && !(isApartmentPlan && aptRooms && aptRooms.length)) {
                 throw new Error('Нет контура комнаты для 3D. Постройте потолок и повторите.');
             }
@@ -772,7 +772,7 @@
             disposeThreePreview();
             const THREE = await Promise.race([
                 loadThreeJs(),
-                new Promise(function (_, reject) { setTimeout(function () { reject(new Error('Three.js не загрузился за 12 секунд. Проверьте интернет-соединение и доступ к CDN.')); }, 12000); })
+                new Promise(function (_, reject) { setTimeout(function () { reject(new Error('Локальный Three.js не загрузился за 12 секунд. Проверьте файл vendor/three-r128.min.js и публикацию GitHub Pages.')); }, 12000); })
             ]);
             if (!THREE || !THREE.WebGLRenderer) throw new Error('Three.js загружен некорректно.');
             const pbrModule = await Promise.race([
