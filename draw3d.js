@@ -500,6 +500,45 @@
             return points.length >= 3;
         }
 
+        async function renderClient3DWalkthrough() {
+            const host = document.getElementById('client-preview-3d');
+            if (!host) throw new Error('Контейнер 3D не найден');
+            if (!ensurePointsForPreview()) throw new Error('Нет контура помещения');
+            host.innerHTML = '';
+            const frame = document.createElement('iframe');
+            frame.id = 'dm-walkthrough-frame';
+            frame.title = 'Интерактивная 3D-визуализация помещения';
+            frame.allow = 'fullscreen; gamepad';
+            frame.referrerPolicy = 'strict-origin-when-cross-origin';
+            frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;min-height:280px;border:0;background:#f4f1eb;';
+            frame.src = 'https://dobry921-ctrl.github.io/my-draw-app/scene-engine/plan-walkthrough.html?embed=1';
+            host.appendChild(frame);
+            const payload = {
+                points: points.map(function(p){ return {x:Number(p.x),y:Number(p.y)}; }),
+                fixtures: (Array.isArray(fixtures) ? fixtures : []).map(function(f){ return JSON.parse(JSON.stringify(f)); }),
+                height: Number(roomHeightM) || 2.7,
+                name: 'Помещение Dobry Master'
+            };
+            await new Promise(function(resolve,reject){
+                var settled=false;
+                var timer=setTimeout(function(){finish(new Error('3D-движок не ответил за 25 секунд'));},25000);
+                function cleanup(){ clearTimeout(timer); window.removeEventListener('message',onMessage); frame.removeEventListener('load',onLoad); }
+                function finish(err){ if(settled)return; settled=true; cleanup(); if(err)reject(err); else resolve(); }
+                function onMessage(ev){
+                    if(ev.origin!=='https://dobry921-ctrl.github.io' || ev.source!==frame.contentWindow || !ev.data)return;
+                    if(ev.data.type==='DOBRY_MASTER_PLAN_READY') finish();
+                    else if(ev.data.type==='DOBRY_MASTER_PLAN_ERROR') finish(new Error(ev.data.message||'Ошибка построения 3D-сцены'));
+                }
+                function onLoad(){
+                    try { frame.contentWindow.postMessage({type:'DOBRY_MASTER_PLAN',payload:payload},'https://dobry921-ctrl.github.io'); }
+                    catch(err){ finish(err); }
+                }
+                window.addEventListener('message',onMessage);
+                frame.addEventListener('load',onLoad,{once:true});
+                if(frame.contentDocument && frame.contentDocument.readyState==='complete') onLoad();
+            });
+        }
+
         async function showClientPreview(mode) {
             if (!ensurePointsForPreview()) {
                 showToast('Сначала постройте контур потолка', 2500);
@@ -541,7 +580,7 @@
                     await new Promise(function (r) {
                         requestAnimationFrame(function () { requestAnimationFrame(function () { r(); }); });
                     });
-                    await renderClient3DRealistic();
+                    await renderClient3DWalkthrough();
                 } catch (e) {
                     console.error('3D preview initialization failed:', e);
                     var msg = (e && e.message) ? String(e.message).slice(0, 240) : String(e || 'ошибка');
@@ -560,6 +599,8 @@
 
         function closeClientPreview() {
             disposeThreePreview();
+            const walkFrame = document.getElementById('dm-walkthrough-frame');
+            if (walkFrame) { try { walkFrame.src = 'about:blank'; } catch (e) {} walkFrame.remove(); }
             const ov = document.getElementById('client-preview-overlay');
             if (ov) ov.style.display = 'none';
         }
