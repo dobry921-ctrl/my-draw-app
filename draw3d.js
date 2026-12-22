@@ -1345,19 +1345,20 @@
             // Текстуры: из фото комнаты или процедурные
             const photoTex = makeTexturesFromRoomPhoto(THREE);
             // Ламинат матовый: небольшой рассеянный блик, без зеркальных отражений сцены
-            const floorTexActive = photoTex ? photoTex.floorTex : (pbrFloorMaps ? pbrFloorMaps.albedo : makeLaminateTexture());
+            const usePbrFloor = !photoTex && !!pbrFloorMaps;
+            const floorTexActive = photoTex ? photoTex.floorTex : (usePbrFloor ? pbrFloorMaps.albedo : makeLaminateTexture());
             const floorMat = new THREE.MeshStandardMaterial({
                 map: floorTexActive,
-                color: preferredFloorColor ? new THREE.Color(preferredFloorColor) : (pbrFloorMaps ? 0xffffff : new THREE.Color(0xc9a66b)),
-                roughness: pbrFloorMaps ? 1.0 : 0.82,
-                metalness: pbrFloorMaps ? 1.0 : 0.0,
-                roughnessMap: pbrFloorMaps ? pbrFloorMaps.arm : null,
-                metalnessMap: pbrFloorMaps ? pbrFloorMaps.arm : null,
-                normalMap: pbrFloorMaps ? pbrFloorMaps.normal : null,
-                normalScale: pbrFloorMaps ? new THREE.Vector2(0.42, 0.42) : new THREE.Vector2(1, 1),
-                bumpMap: pbrFloorMaps ? null : floorTexActive,
+                color: preferredFloorColor ? new THREE.Color(preferredFloorColor) : (usePbrFloor ? 0xffffff : new THREE.Color(0xc9a66b)),
+                roughness: usePbrFloor ? 1.0 : 0.82,
+                metalness: usePbrFloor ? 1.0 : 0.0,
+                roughnessMap: usePbrFloor ? pbrFloorMaps.arm : null,
+                metalnessMap: usePbrFloor ? pbrFloorMaps.arm : null,
+                normalMap: usePbrFloor ? pbrFloorMaps.normal : null,
+                normalScale: usePbrFloor ? new THREE.Vector2(0.42, 0.42) : new THREE.Vector2(1, 1),
+                bumpMap: usePbrFloor ? null : floorTexActive,
                 bumpScale: 0.012,
-                envMapIntensity: pbrFloorMaps ? 1.05 : 0.28,
+                envMapIntensity: usePbrFloor ? 1.05 : 0.28,
                 side: THREE.FrontSide
             });
             const floorGeo = makeRoomPlaneGeometry(0, 0);
