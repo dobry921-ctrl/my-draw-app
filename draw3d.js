@@ -93,7 +93,7 @@
                 // если 3D уже открыт — пересобрать сцену
                 const d3 = document.getElementById('client-preview-3d');
                 if (d3 && d3.style.display !== 'none' && _clientPreviewMode === '3d') {
-                    renderClient3DRealistic().catch(function (e) { show3DPreviewError(e && e.message ? e.message : e); });
+                    renderClient3DRealistic().catch(function () {});
                 }
             };
             img.onerror = function () {
@@ -333,14 +333,26 @@
                 });
             }
 
-            // Three.js is vendored in this repository: Telegram WebView does not
-            // need to reach jsDelivr/unpkg/CDN to start the 3D preview.
+            // Keep the original Dobry Master scene, but load its matching Three.js
+            // runtime locally so Telegram WebView does not depend on a CDN.
             var threeUrls = ['./vendor/three-r128.min.js'];
+            var dracoUrls = [
+                'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js',
+                'https://unpkg.com/three@0.128.0/examples/js/loaders/DRACOLoader.js'
+            ];
+            var gltfUrls = [
+                'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js',
+                'https://unpkg.com/three@0.128.0/examples/js/loaders/GLTFLoader.js'
+            ];
 
-            _threeJsLoadPromise = raceScripts(threeUrls, 12000).then(function () {
-                if (!window.THREE || !window.THREE.WebGLRenderer) {
-                    throw new Error('Локальный Three.js загружен некорректно');
-                }
+            _threeJsLoadPromise = raceScripts(threeUrls, 6000).then(function () {
+                if (!window.THREE) throw new Error('Three.js не загрузился');
+                // DRACO не блокирует: пробуем быстро, иначе идём дальше
+                return raceScripts(dracoUrls, 4000).catch(function () { return null; });
+            }).then(function () {
+                return raceScripts(gltfUrls, 5000).catch(function () { return null; });
+            }).then(function () {
+                if (!window.THREE.WebGLRenderer) throw new Error('Three.js без WebGLRenderer');
                 return window.THREE;
             }).catch(function (e) {
                 _threeJsLoadPromise = null;
@@ -534,9 +546,6 @@
                     hide3DLoadingScreen();
                     show3DPreviewError(msg);
                 } finally {
-                    // Loading overlay is attached to #client-preview-host, while
-                    // the PBR renderer mounts into #client-preview-3d. Always
-                    // remove the overlay or it will cover the successfully built scene.
                     hide3DLoadingScreen();
                 }
             } else {
@@ -554,7 +563,6 @@
         }
 
         function disposeThreePreview() {
-            try { if (window.__dobryPbrDispose) window.__dobryPbrDispose(); } catch (ePbrDispose) {}
             // Если открыт отдельный фоторендер, освобождаем его GPU-ресурсы до удаления сцены.
             try {
                 if (typeof window.stopDobryPhotoRender === 'function') {
@@ -633,9 +641,7 @@
         function downloadClientPreview() {
             try {
                 let dataUrl = null;
-                if (_clientPreviewMode === '3d' && typeof window.__dobryPbrCapture === 'function') {
-                    dataUrl = window.__dobryPbrCapture();
-                } else if (_clientPreviewMode === '3d' && _threeRenderer) {
+                if (_clientPreviewMode === '3d' && _threeRenderer) {
                     if (_threeRenderFrame) _threeRenderFrame();
                     else _threeRenderer.render(_threeScene, _threeCamera);
                     dataUrl = _threeRenderer.domElement.toDataURL('image/png');
@@ -770,39 +776,10 @@
 
         /** Реалистичный 3D: вид снизу вверх, стены, пол, горящий свет. */
         async function renderClient3DRealistic() {
-            if (!ensurePointsForPreview() && !(isApartmentPlan && aptRooms && aptRooms.length)) {
+            if (!ensurePointsForPreview()) {
                 throw new Error('Нет контура комнаты для 3D. Постройте потолок и повторите.');
             }
-            // Полностью отдельный PBR-рендерер. Старый renderer ниже оставлен
-            // только для отката разработки и в штатном сценарии не запускается.
-            disposeThreePreview();
-            const THREE = await Promise.race([
-                loadThreeJs(),
-                new Promise(function (_, reject) { setTimeout(function () { reject(new Error('Локальный Three.js не загрузился за 12 секунд. Проверьте файл vendor/three-r128.min.js и публикацию GitHub Pages.')); }, 12000); })
-            ]);
-            if (!THREE || !THREE.WebGLRenderer) throw new Error('Three.js загружен некорректно.');
-            const pbrModule = await Promise.race([
-                import('./draw3d-pbr-engine.js?v=20261222-vendor3'),
-                new Promise(function (_, reject) { setTimeout(function () { reject(new Error('Локальный 3D-модуль не загрузился за 10 секунд. Проверьте публикацию draw3d-pbr-engine.js.')); }, 10000); })
-            ]);
-            await pbrModule.renderDobryPBRScene({
-                points: (points || []).map(p => ({ x: Number(p.x), y: Number(p.y), letter: p.letter })),
-                fixtures: (fixtures || []).map(f => JSON.parse(JSON.stringify(f))),
-                roomHeightM: roomHeightM,
-                aptRooms: (aptRooms || []).map(r => ({ name: r.name, points: (r.points || []).map(p => ({ x: Number(p.x), y: Number(p.y) })) })),
-                aptInternalWalls: (aptInternalWalls || []).map(w => ({ a: { x: Number(w.a.x), y: Number(w.a.y) }, b: { x: Number(w.b.x), y: Number(w.b.y) } })),
-                aptDoors: (aptDoors || []).map(d => JSON.parse(JSON.stringify(d))),
-                isApartmentPlan: !!isApartmentPlan,
-                preferredWallColor: preferredWallColor,
-                preferredFloorColor: preferredFloorColor,
-                preferredCurtainColor: preferredCurtainColor,
-                selectedMaterial: selectedMaterial,
-                selectedColor: selectedColor,
-                sideProfiles: (sideProfiles || []).slice(),
-                roomPhotoImg: roomPhotoImg || null
-            });
-            return;
-            const THREELegacy = await loadThreeJs();
+            const THREE = await loadThreeJs();
             if (!THREE || !THREE.WebGLRenderer) {
                 throw new Error('Three.js загружен некорректно (нет WebGLRenderer)');
             }
@@ -913,15 +890,17 @@
                 ? 1.0
                 : Math.min(window.devicePixelRatio || 1, 1.5);
             renderer.setPixelRatio(_dprTarget);
-            // Тени отключены полностью (ТЗ: shadow-pass мёртвый, съедает FPS)
-            renderer.shadowMap.enabled = false;
+            // Реальные тени от геометрии комнаты и мебели. Разрешение адаптировано под Telegram/WebGL.
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.shadowMap.autoUpdate = true;
             renderer.setClearColor(0x1a1a1a, 1);
             if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
             if (renderer.outputColorSpace !== undefined) renderer.outputColorSpace = THREE.SRGBColorSpace;
             // Тонмаппинг: светящиеся полосы и споты перестают «выгорать» в белое
             if (THREE.ACESFilmicToneMapping) {
                 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-                renderer.toneMappingExposure = 1.28;
+                renderer.toneMappingExposure = 1.12;
             }
             try {
                 _maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1);
@@ -1297,9 +1276,11 @@
                 color: preferredFloorColor
                     ? new THREE.Color(preferredFloorColor)
                     : new THREE.Color(0xc9a66b),
-                roughness: 0.72,
-                metalness: 0.02,
-                envMapIntensity: 0.35,
+                roughness: 0.82,
+                metalness: 0.0,
+                bumpMap: floorTexActive,
+                bumpScale: 0.012,
+                envMapIntensity: 0.28,
                 side: THREE.FrontSide
             });
             const floorGeo = makeRoomPlaneGeometry(0, 0);
@@ -1328,12 +1309,15 @@
             }
 
             // Стены
+            const wallTexture = makeWallpaperTexture();
             const wallMat = new THREE.MeshStandardMaterial({
-                map: makeWallpaperTexture(), // всегда однотонные сероватые стены (без полос/фото-обоев)
+                map: wallTexture, // фактурная штукатурка
                 color: preferredWallColor ? parseInt(String(preferredWallColor).replace('#', ''), 16) : 0xc8cacd,
-                roughness: 0.88,
+                roughness: 0.94,
                 metalness: 0.0,
-                envMapIntensity: 0.25,
+                bumpMap: wallTexture,
+                bumpScale: 0.0025,
+                envMapIntensity: 0.18,
                 side: THREE.DoubleSide,
                 polygonOffset: true,
                 polygonOffsetFactor: 1,
@@ -2343,9 +2327,19 @@
                 const sun = new THREE.DirectionalLight(0xffe0c0, 0.14);
                 sun.position.set(mx + nx * 4, winY + 1.5, mz + nz * 4);
                 sun.target.position.set(mx - nx * 1.3 + tx * 1.7, 0.3, mz - nz * 1.3 + tz * 1.7);
-                // Тени отключены (ТЗ: castShadow нигде не true)
-                sun.castShadow = false;
-                // shadow-камера не нужна — shadowMap.enabled = false глобально
+                // Один солнечный источник от окна создаёт тени; остальные окна остаются fill-light.
+                sun.castShadow = true;
+                sun.shadow.mapSize.width = isMobile3d ? 512 : 1024;
+                sun.shadow.mapSize.height = isMobile3d ? 512 : 1024;
+                sun.shadow.camera.near = 0.1;
+                sun.shadow.camera.far = 22;
+                sun.shadow.camera.left = -9;
+                sun.shadow.camera.right = 9;
+                sun.shadow.camera.top = 9;
+                sun.shadow.camera.bottom = -9;
+                sun.shadow.bias = -0.00018;
+                sun.shadow.normalBias = 0.025;
+                sun.shadow.radius = isMobile3d ? 2 : 3;
                 scene.add(sun);
                 scene.add(sun.target);
                 const wl = addEnvPointLight(0xffd8a8, 0.14, 4.5, 1.8);
@@ -5037,7 +5031,7 @@ async function captureCeilingPhotoForKP() {
                     try { if (typeof window.scheduleProjectAutosave === 'function') window.scheduleProjectAutosave(); } catch (e) {}
                     if (window._p3dHeightTimer) clearTimeout(window._p3dHeightTimer);
                     window._p3dHeightTimer = setTimeout(function () {
-                        renderClient3DRealistic().catch(function (e) { show3DPreviewError(e && e.message ? e.message : e); });
+                        renderClient3DRealistic().catch(function () {});
                     }, 400);
                 };
                 return b;
@@ -5597,6 +5591,38 @@ async function captureCeilingPhotoForKP() {
                     return null;
                 }
             }
+            // ===== Финальная подготовка сцены: физические тени и PBR-поведение =====
+            // Геометрия чертежа остаётся исходной; здесь только настраиваем её визуальное отображение.
+            try {
+                let shadowCasters = 0;
+                let shadowSunAssigned = false;
+                scene.traverse(function (obj) {
+                    if (obj.isDirectionalLight) {
+                        if (!shadowSunAssigned) {
+                            obj.castShadow = true;
+                            shadowSunAssigned = true;
+                            if (obj.shadow && obj.shadow.camera) {
+                                obj.shadow.camera.updateProjectionMatrix();
+                            }
+                        } else {
+                            obj.castShadow = false;
+                        }
+                    }
+                    if (!obj.isMesh || !obj.geometry || shadowCasters >= (isMobile3d ? 55 : 105)) return;
+                    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+                    const opaque = mats.some(function (m) { return m && !m.transparent && (m.opacity == null || m.opacity > 0.96); });
+                    if (!opaque) return;
+                    // Источники свечения, потолочная плоскость и тонкие декоративные оверлеи не отбрасывают тени.
+                    if (obj.userData && (obj.userData.noShadow || obj.userData.isGlow || obj.userData.isLightMarker)) return;
+                    obj.castShadow = true;
+                    obj.receiveShadow = true;
+                    shadowCasters++;
+                });
+                console.info('[DobryMaster 3D] shadow casters:', shadowCasters, 'mobile:', isMobile3d);
+            } catch (shadowSetupError) {
+                console.warn('[DobryMaster 3D] shadow setup skipped:', shadowSetupError);
+            }
+
             // Десктоп: bloom + vignette (+ FXAA дешёвый, dithering на всех)
             // Мобилка: bloom + vignette + FXAA (MSAA выключен)
             // Очень слабые/маленькие экраны — без поста
@@ -5683,7 +5709,7 @@ async function captureCeilingPhotoForKP() {
 
             // Потеря WebGL-контекста (частая на телефонах при сворачивании)
             const onCtxLost = (e) => { e.preventDefault(); };
-            const onCtxRestored = () => { renderClient3DRealistic().catch(function (e) { show3DPreviewError(e && e.message ? e.message : e); }); };
+            const onCtxRestored = () => { renderClient3DRealistic().catch(function () {}); };
             el.addEventListener('webglcontextlost', onCtxLost, false);
             el.addEventListener('webglcontextrestored', onCtxRestored, false);
 
