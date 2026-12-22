@@ -1533,7 +1533,7 @@ function dmApplyPlan(raw){
   const start=dmFindWalkStart(poly); dmWalkStart.set(start[0],1.6,start[1]);
   opt.cut=dmDynamicPlan.height;
   state.furniture=[];
-  state.rooms={};
+  state.rooms={}; ROOMS.forEach(r=>state.rooms[r.id]={name:r.name,mat:r.mat});
   state.demolished=[];
   sigArch=sigFurn=sigLabels='';
   if(inited){sync(true);buildFurn();showLabels(false);}
