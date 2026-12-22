@@ -1487,6 +1487,101 @@ const wx = x => (x - OX) / 1000, wz = y => (y - OY) / 1000, M = v => v / 1000;
 let dmDynamicPlan = null;
 let dmWallSegments = [];
 let dmWalkStart = new THREE.Vector3(0, 1.6, 0);
+
+let dmPbrReady = false, dmPbrFloorMat = null, dmPbrWallMat = null, dmEnvTarget = null;
+async function dmLoadPbrMaterials(){
+  if(dmPbrReady) return;
+  dmPbrReady = true;
+  const loader = new THREE.TextureLoader();
+  const load = async (name, repeatX, repeatY, colorSpace) => {
+    const tex = await loader.loadAsync('../assets/pbr/' + name);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+    tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    if(colorSpace) tex.colorSpace = colorSpace;
+    return tex;
+  };
+  try{
+    const [albedo, arm, normal] = await Promise.all([
+      load('floor-albedo.jpg', 1, 1, THREE.SRGBColorSpace),
+      load('floor-arm.jpg', 1, 1),
+      load('floor-normal.jpg', 1, 1)
+    ]);
+    dmPbrFloorMat = new THREE.MeshStandardMaterial({
+      color:0xffffff, map:albedo, roughnessMap:arm, metalnessMap:arm,
+      normalMap:normal, roughness:.78, metalness:0
+    });
+  }catch(err){ console.warn('Dobry PBR floor fallback:', err); }
+  try{
+    const [arm, normal] = await Promise.all([
+      load('wall-arm.jpg', 2, 1),
+      load('wall-normal.jpg', 2, 1)
+    ]);
+    dmPbrWallMat = new THREE.MeshStandardMaterial({
+      color:0xf2efe9, roughnessMap:arm, metalnessMap:arm,
+      normalMap:normal, roughness:.9, metalness:0,
+      normalScale:new THREE.Vector2(.32,.32)
+    });
+  }catch(err){ console.warn('Dobry PBR wall fallback:', err); }
+  try{
+    const env = await loader.loadAsync('../assets/pbr/environment-day.jpg');
+    env.mapping = THREE.EquirectangularReflectionMapping;
+    env.colorSpace = THREE.SRGBColorSpace;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const target = pmrem.fromEquirectangular(env);
+    pmrem.dispose(); env.dispose();
+    if(dmEnvTarget) dmEnvTarget.dispose();
+    dmEnvTarget = target;
+    envTex = target.texture;
+    scene.environment = target.texture;
+    matCache.forEach(m => {
+      if(m.metalness > 0 || m.roughness < .5){
+        m.envMap = target.texture;
+        m.envMapIntensity = m.metalness > .5 ? .75 : .38;
+        m.needsUpdate = true;
+      }
+    });
+  }catch(err){ console.warn('Dobry environment fallback:', err); }
+}
+function dmAutoFurniture(poly){
+  const xs=poly.map(p=>p[0]), zs=poly.map(p=>p[1]);
+  const minX=Math.min(...xs), maxX=Math.max(...xs), minZ=Math.min(...zs), maxZ=Math.max(...zs);
+  const w=maxX-minX, d=maxZ-minZ, cx=(minX+maxX)/2, cz=(minZ+maxZ)/2;
+  const roomArea=w*d;
+  if(roomArea<7.5 || Math.min(w,d)<2.35) return [];
+  const longX=w>=d, long=Math.max(w,d), short=Math.min(w,d);
+  const scale=Math.min(1, long/4.2, short/3.0);
+  const sofaW=Math.max(145, Math.min(220, 220*scale));
+  const sofaD=Math.max(72, Math.min(90, 86*scale));
+  const tableW=Math.max(65, Math.min(105, 100*scale));
+  const tableD=Math.max(42, Math.min(58, 55*scale));
+  const rugW=Math.max(145, Math.min(230, 220*scale));
+  const rugD=Math.max(110, Math.min(165, 155*scale));
+  const tvW=Math.max(120, Math.min(185, 180*scale));
+  const items=[];
+  const add=(type,name,x,z,fw,fd,rot,color)=>{
+    if(!dmPointInPolygon(x,z,poly)) return;
+    const near=Math.min(...poly.map((p,i)=>dmDistanceToSegment(x,z,p,poly[(i+1)%poly.length])));
+    if(near < Math.max(fw,fd)/200 + .12) return;
+    items.push(F(type,name,Math.round(OX+x*1000),Math.round(OY+z*1000),Math.round(fw),Math.round(fd),rot,color));
+  };
+  if(longX){
+    const sofaZ=minZ+Math.min(.62,d*.23);
+    add('sofa','Диван',cx,sofaZ,sofaW,sofaD,0,'#b7c4b0');
+    add('rug','Ковёр',cx,minZ+d*.57,rugW,rugD,0,'#d9cbb8');
+    add('coffeetable','Журнальный столик',cx,minZ+d*.60,tableW,tableD,0,'#e8dccb');
+    add('tvstand','Тумба с ТВ',cx,maxZ-Math.min(.28,d*.12),tvW,38,180,'#e2cfb4');
+    if(w>3.5) add('plant','Растение',maxX-.42,maxZ-.42,48,48,0,'#a9c39b');
+  }else{
+    const sofaX=minX+Math.min(.62,w*.23);
+    add('sofa','Диван',sofaX,cz,sofaW,sofaD,-90,'#b7c4b0');
+    add('rug','Ковёр',minX+w*.57,cz,rugW,rugD,-90,'#d9cbb8');
+    add('coffeetable','Журнальный столик',minX+w*.60,cz,tableW,tableD,-90,'#e8dccb');
+    add('tvstand','Тумба с ТВ',maxX-Math.min(.28,w*.12),cz,tvW,38,90,'#e2cfb4');
+    if(d>3.5) add('plant','Растение',maxX-.42,maxZ-.42,48,48,0,'#a9c39b');
+  }
+  return items;
+}
 function dmPointInPolygon(x, z, poly){
   let inside = false;
   for(let i=0,j=poly.length-1;i<poly.length;j=i++){
@@ -1529,11 +1624,13 @@ async function dmApplyPlan(raw){
     return out;
   });
   dmDynamicPlan={mapped,poly,fixtures,height:Math.max(2.2,Math.min(4.5,Number(raw.height)||2.7)),name:String(raw.name||'Комната из чертежа')};
+  init();
+  await dmLoadPbrMaterials();
   dmWallSegments=poly.map((p,i)=>[p,poly[(i+1)%poly.length]]);
   const start=dmFindWalkStart(poly); dmWalkStart.set(start[0],1.6,start[1]);
   opt.cut=dmDynamicPlan.height;
   opt.labels=false;
-  state.furniture=[];
+  state.furniture=dmAutoFurniture(poly);
   state.rooms={}; ROOMS.forEach(r=>state.rooms[r.id]={name:r.name,mat:r.mat});
   state.demolished=[];
   sigArch=sigFurn=sigLabels='';
@@ -1560,8 +1657,8 @@ const doors = [], keys = {};
 /* ======================= Initialization ======================= */
 function init(){
   if (inited) return; inited = true;
-  renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:true});
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer = new THREE.WebGLRenderer({antialias:!COARSE, preserveDrawingBuffer:true, powerPreference:'high-performance'});
+  renderer.setPixelRatio(Math.min(devicePixelRatio, COARSE ? 1.0 : 1.5));
   renderer.setSize(SW(), SH());
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
@@ -1581,7 +1678,7 @@ function init(){
 
   hemi = new THREE.HemisphereLight(0xfff8ee, 0xb9a88f, 1.1);
   sun = new THREE.DirectionalLight(0xfff1dd, 2.6);
-  sun.castShadow = true; sun.shadow.mapSize.setScalar(COARSE ? 2048 : 4096);   // smaller shadow maps for tablet GPUs
+  sun.castShadow = true; sun.shadow.mapSize.setScalar(COARSE ? 1024 : 2048);   // balanced shadow budget for mobile and mid-range GPUs
   Object.assign(sun.shadow.camera, {left:-11, right:11, top:11, bottom:-11, near:1, far:60});
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
   ground = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), new THREE.MeshStandardMaterial({color:0xf2eee7, roughness:1}));
@@ -2319,14 +2416,14 @@ function buildArch(){
     const p=dmDynamicPlan.mapped;
     const floorGeo=new THREE.ShapeGeometry(shapeOf(p));
     floorGeo.rotateX(-Math.PI/2);
-    const floor=new THREE.Mesh(floorGeo,floorMat('wood')); floor.receiveShadow=true; archFloor.add(floor);
+    const floor=new THREE.Mesh(floorGeo,dmPbrFloorMat || floorMat('wood')); floor.receiveShadow=true; archFloor.add(floor);
     const ceilGeo=new THREE.ShapeGeometry(shapeOf(p,true)); ceilGeo.rotateX(Math.PI/2);
     const ceil=new THREE.Mesh(ceilGeo,mat('#fbfaf7',{roughness:.92})); ceil.position.y=dmDynamicPlan.height; ceil.visible=top>=dmDynamicPlan.height-.01; archUp.add(ceil);
     dmWallSegments.forEach(([a,b])=>{
       const ax=wx(a[0]), az=wz(a[1]), bx=wx(b[0]), bz=wz(b[1]);
       const dx=bx-ax, dz=bz-az, len=Math.hypot(dx,dz);
       if(len<.02) return;
-      const mesh=new THREE.Mesh(new THREE.BoxGeometry(len,top,.14),wallMat);
+      const mesh=new THREE.Mesh(new THREE.BoxGeometry(len,top,.14),dmPbrWallMat || wallMat);
       mesh.position.set((ax+bx)/2,top/2,(az+bz)/2);
       mesh.rotation.y=-Math.atan2(dz,dx);
       mesh.castShadow=mesh.receiveShadow=true; archUp.add(mesh);
