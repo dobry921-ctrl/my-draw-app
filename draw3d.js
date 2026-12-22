@@ -796,7 +796,7 @@
                 roomPhotoImg: roomPhotoImg || null
             });
             return;
-            const THREE = await loadThreeJs();
+            const THREELegacy = await loadThreeJs();
             if (!THREE || !THREE.WebGLRenderer) {
                 throw new Error('Three.js загружен некорректно (нет WebGLRenderer)');
             }
