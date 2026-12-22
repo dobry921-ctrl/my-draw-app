@@ -1559,7 +1559,8 @@ async function dmLoadPbrMaterials(){
     ]);
     dmPbrFloorMat = new THREE.MeshStandardMaterial({
       color:0xffffff, map:albedo, roughnessMap:arm, metalnessMap:arm,
-      normalMap:normal, roughness:.78, metalness:0
+      normalMap:normal, roughness:.78, metalness:0,
+      normalScale:new THREE.Vector2(.42,.42)
     });
   }catch(err){ console.warn('Dobry PBR floor fallback:', err); }
   try{
@@ -1625,7 +1626,7 @@ function dmAutoFurniture(poly){
     if(w>3.5){
       add('sidetable','Приставной столик',cx-sofaW/200-.28,sofaZ,46,46,0,'#d9c3a3');
       add('sidetable','Приставной столик',cx+sofaW/200+.28,sofaZ,46,46,0,'#d9c3a3');
-      add('floorlamp','Торшер',cx+sofaW/200+.42,sofaZ+.15,48,48,0,'#3d3a34');
+      add('floorlamp','Торшер',minX+.42,maxZ-.42,48,48,0,'#3d3a34');
       add('plant','Растение',maxX-.42,maxZ-.42,48,48,0,'#a9c39b');
     }
   }else{
@@ -1637,7 +1638,7 @@ function dmAutoFurniture(poly){
     if(d>3.5){
       add('sidetable','Приставной столик',sofaX,cz-sofaW/200-.28,46,46,-90,'#d9c3a3');
       add('sidetable','Приставной столик',sofaX,cz+sofaW/200+.28,46,46,-90,'#d9c3a3');
-      add('floorlamp','Торшер',sofaX+.15,cz+sofaW/200+.42,48,48,-90,'#3d3a34');
+      add('floorlamp','Торшер',minX+.42,maxZ-.42,48,48,-90,'#3d3a34');
       add('plant','Растение',maxX-.42,maxZ-.42,48,48,0,'#a9c39b');
     }
   }
