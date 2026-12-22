@@ -93,7 +93,7 @@
                 // если 3D уже открыт — пересобрать сцену
                 const d3 = document.getElementById('client-preview-3d');
                 if (d3 && d3.style.display !== 'none' && _clientPreviewMode === '3d') {
-                    renderClient3DRealistic().catch(function () {});
+                    renderClient3DRealistic().catch(function (e) { show3DPreviewError(e && e.message ? e.message : e); });
                 }
             };
             img.onerror = function () {
@@ -784,9 +784,14 @@
             // Полностью отдельный PBR-рендерер. Старый renderer ниже оставлен
             // только для отката разработки и в штатном сценарии не запускается.
             disposeThreePreview();
+            const THREE = await Promise.race([
+                loadThreeJs(),
+                new Promise(function (_, reject) { setTimeout(function () { reject(new Error('Three.js не загрузился за 12 секунд. Проверьте интернет-соединение и доступ к CDN.')); }, 12000); })
+            ]);
+            if (!THREE || !THREE.WebGLRenderer) throw new Error('Three.js загружен некорректно.');
             const pbrModule = await Promise.race([
-                import('./draw3d-pbr-engine.js?v=20261222-local1'),
-                new Promise(function (_, reject) { setTimeout(function () { reject(new Error('Загрузка модуля 3D заняла больше 15 секунд. Проверьте доступ к cdn.jsdelivr.net и публикацию draw3d-pbr-engine.js.')); }, 15000); })
+                import('./draw3d-pbr-engine.js?v=20261222-global2'),
+                new Promise(function (_, reject) { setTimeout(function () { reject(new Error('Локальный 3D-модуль не загрузился за 10 секунд. Проверьте публикацию draw3d-pbr-engine.js.')); }, 10000); })
             ]);
             await pbrModule.renderDobryPBRScene({
                 points: (points || []).map(p => ({ x: Number(p.x), y: Number(p.y), letter: p.letter })),
@@ -5040,7 +5045,7 @@ async function captureCeilingPhotoForKP() {
                     try { if (typeof window.scheduleProjectAutosave === 'function') window.scheduleProjectAutosave(); } catch (e) {}
                     if (window._p3dHeightTimer) clearTimeout(window._p3dHeightTimer);
                     window._p3dHeightTimer = setTimeout(function () {
-                        renderClient3DRealistic().catch(function () {});
+                        renderClient3DRealistic().catch(function (e) { show3DPreviewError(e && e.message ? e.message : e); });
                     }, 400);
                 };
                 return b;
@@ -5686,7 +5691,7 @@ async function captureCeilingPhotoForKP() {
 
             // Потеря WebGL-контекста (частая на телефонах при сворачивании)
             const onCtxLost = (e) => { e.preventDefault(); };
-            const onCtxRestored = () => { renderClient3DRealistic().catch(function () {}); };
+            const onCtxRestored = () => { renderClient3DRealistic().catch(function (e) { show3DPreviewError(e && e.message ? e.message : e); }); };
             el.addEventListener('webglcontextlost', onCtxLost, false);
             el.addEventListener('webglcontextrestored', onCtxRestored, false);
 
