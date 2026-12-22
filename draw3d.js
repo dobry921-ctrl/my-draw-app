@@ -543,7 +543,7 @@
                 window.addEventListener('message',onMessage);
                 frame.addEventListener('load',onLoad);
                 host.appendChild(frame);
-                frame.src = 'https://dobry921-ctrl.github.io/my-draw-app/scene-engine/plan-walkthrough.html?embed=1&build=20261222-room-assets-3';
+                frame.src = 'https://dobry921-ctrl.github.io/my-draw-app/scene-engine/plan-walkthrough.html?embed=1&build=20261222-room-assets-4';
             });
         }
 
