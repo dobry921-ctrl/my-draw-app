@@ -1,21 +1,12 @@
 /*
  * Dobry Master - PBR interior renderer adapter.
  * Rendering architecture inspired by Nurygus/pbr_demo_3d (MIT):
- * HDR environment, physically based materials, soft shadows and SSAO postprocessing.
+ * Local physically based materials, procedural environment and soft shadow maps.
  * The room geometry and ceiling fixtures are generated from the user's own blueprint.
  */
 import * as THREE from 'three';
-import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 let state = null;
-const CDN_HDR = 'https://nurygus.github.io/pbr_demo_3d/textures/hdri/kloofendal_48d_partly_cloudy_puresky_256.hdr';
 
 function canvasTexture(kind, size = 1024) {
   const c = document.createElement('canvas'); c.width = c.height = size;
@@ -79,33 +70,6 @@ function makeMaterials(maxAniso) {
     glass:new THREE.MeshPhysicalMaterial({color:0xdce9ef,roughness:.08,metalness:0,transmission:.72,thickness:.02,transparent:true,opacity:.55,side:THREE.DoubleSide}),
     emissive:new THREE.MeshStandardMaterial({color:0xfff3d7,emissive:0xffe4b2,emissiveIntensity:1.8,roughness:.24})
   };
-}
-function withTimeout(promise, ms, label) { return Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>reject(new Error(label+' timeout')),ms))]); }
-async function loadReferencePBRTextures(mats, maxAniso) {
-  const base='https://nurygus.github.io/pbr_demo_3d/';
-  const loader=new THREE.TextureLoader();
-  const load=async(path,colorSpace)=>{const t=await loader.loadAsync(base+path);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=maxAniso;if(colorSpace)t.colorSpace=colorSpace;return t;};
-  const extract=(packed,channel)=>{const c=document.createElement('canvas');c.width=packed.image.width;c.height=packed.image.height;const g=c.getContext('2d');g.drawImage(packed.image,0,0);const d=g.getImageData(0,0,c.width,c.height),a=d.data;const idx={r:0,g:1,b:2}[channel];for(let i=0;i<a.length;i+=4){const v=a[i+idx];a[i]=a[i+1]=a[i+2]=v;a[i+3]=255;}g.putImageData(d,0,0);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=maxAniso;t.colorSpace=THREE.NoColorSpace;return t;};
-  try {
-    const [fd,fn,fa,wn,wa]=await withTimeout(Promise.all([
-      load('textures/laminate_floor_02/laminate_floor_02_diff_1k.jpg',THREE.SRGBColorSpace),
-      load('textures/laminate_floor_02/laminate_floor_02_nor_gl_1k.jpg',THREE.NoColorSpace),
-      load('textures/laminate_floor_02/laminate_floor_02_arm_1k.jpg',THREE.NoColorSpace),
-      load('textures/concrete_wall_006/concrete_wall_006_nor_gl_512.jpg',THREE.NoColorSpace),
-      load('textures/concrete_wall_006/concrete_wall_006_arm_512.jpg',THREE.NoColorSpace)
-    ]),7000,'PBR texture loading');
-    const floorARM=await new Promise((resolve,reject)=>{try{resolve({ao:extract(fa,'r'),rough:extract(fa,'g'),metal:extract(fa,'b')});}catch(e){reject(e);}});
-    const wallARM=await new Promise((resolve,reject)=>{try{resolve({ao:extract(wa,'r'),rough:extract(wa,'g'),metal:extract(wa,'b')});}catch(e){reject(e);}});
-    mats.floor.map=fd;mats.floor.normalMap=fn;mats.floor.roughnessMap=floorARM.rough;mats.floor.metalnessMap=floorARM.metal;mats.floor.aoMap=floorARM.ao;mats.floor.aoMapIntensity=.55;mats.floor.roughness=1;mats.floor.metalness=1;[fd,fn,floorARM.rough,floorARM.metal,floorARM.ao].forEach(t=>t.repeat.set(2,2));
-    mats.wall.normalMap=wn;mats.wall.roughnessMap=wallARM.rough;mats.wall.metalnessMap=wallARM.metal;mats.wall.aoMap=wallARM.ao;mats.wall.aoMapIntensity=.45;mats.wall.roughness=1;mats.wall.metalness=1;[wn,wallARM.rough,wallARM.metal,wallARM.ao].forEach(t=>t.repeat.set(4,4));
-    mats.floor.needsUpdate=true;mats.wall.needsUpdate=true;
-    return true;
-  } catch(e) { console.warn('Reference PBR textures unavailable; procedural PBR materials remain active.',e); return false; }
-}
-async function loadReferenceFurniture(group, bounds, fit) {
-  const loader=new GLTFLoader();const base='https://nurygus.github.io/pbr_demo_3d/models/';
-  const specs=[['chair.glb',-.52,-.50,.82],['lauters.glb',.78,-.48,.72]];
-  await Promise.all(specs.map(async([file,x,z,scale])=>{try{const gltf=await withTimeout(loader.loadAsync(base+file),6000,'GLB '+file);const root=gltf.scene;root.scale.setScalar(scale*fit);root.position.set((bounds.minX+bounds.maxX)/2+x*fit,0,(bounds.minZ+bounds.maxZ)/2+z*fit);root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});group.add(root);}catch(e){console.warn('Reference model unavailable:',file,e);}}));
 }
 function polygonArea(poly) { let a=0; for(let i=0;i<poly.length;i++){const p=poly[i],q=poly[(i+1)%poly.length];a+=p.x*q.z-q.x*p.z;}return a*.5; }
 function pointInPolygon(p, poly) { let inside=false; for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(((a.z>p.z)!==(b.z>p.z))&&(p.x<(b.x-a.x)*(p.z-a.z)/(b.z-a.z+1e-9)+a.x))inside=!inside;}return inside; }
@@ -284,11 +248,12 @@ export async function renderDobryPBRScene(data) {
   const bounds={minX:Math.min(...polygons.flat().map(p=>p.x)),maxX:Math.max(...polygons.flat().map(p=>p.x)),minZ:Math.min(...polygons.flat().map(p=>p.z)),maxZ:Math.max(...polygons.flat().map(p=>p.z))};
   const height=Math.max(2.2,Math.min(4,Number(data.roomHeightM)||2.7));
   const renderer=new THREE.WebGLRenderer({antialias:!isMobile,preserveDrawingBuffer:true,powerPreference:isMobile?'default':'high-performance',alpha:false,stencil:false});
+  console.info('[Dobry PBR] WebGL renderer created; local-only scene startup.');
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,isMobile?1.15:1.65));renderer.setSize(W,H);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.22;renderer.setClearColor(0xcbd7e2,1);
   renderer.domElement.style.cssText='position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1;touch-action:none;';host.appendChild(renderer.domElement);
   const scene=new THREE.Scene();scene.background=new THREE.Color(0xcbd7e2);scene.fog=new THREE.Fog(0xcbd7e2,14,34);
   const camera=new THREE.PerspectiveCamera(68,W/H,.05,80);
-  const mats=makeMaterials(renderer.capabilities.getMaxAnisotropy());await loadReferencePBRTextures(mats,renderer.capabilities.getMaxAnisotropy());if(data.preferredWallColor)mats.wall.color.set(data.preferredWallColor);if(data.preferredFloorColor)mats.floor.color.set(data.preferredFloorColor);
+  const mats=makeMaterials(Math.min(4,renderer.capabilities.getMaxAnisotropy()));if(data.preferredWallColor)mats.wall.color.set(data.preferredWallColor);if(data.preferredFloorColor)mats.floor.color.set(data.preferredFloorColor);
   const ceilingColorMap={'белый':'#f5f4f0','черный':'#252525','чёрный':'#252525','бежевый':'#d7c7ae','серый':'#a9a9a9','коричневый':'#6d4b35','красный':'#8f2929','синий':'#304c78','зеленый':'#425b48','зелёный':'#425b48'};const ceilingHex=ceilingColorMap[String(data.selectedColor||'Белый').toLowerCase()]||'#f5f4f0';mats.ceiling.color.set(ceilingHex);const ceilingFinish=String(data.selectedMaterial||'Мат').toLowerCase();mats.ceiling.roughness=ceilingFinish.includes('глян')?.10:(ceilingFinish.includes('сат')?.38:.82);mats.ceiling.clearcoat=ceilingFinish.includes('глян')?.8:.12;
   const roomGroup=new THREE.Group();scene.add(roomGroup);
   const windowEdges=new Set();(data.fixtures||[]).forEach(f=>{if(f?.type==='cornice'&&Number.isInteger(f.edge_index))windowEdges.add(f.edge_index);});
@@ -297,7 +262,7 @@ export async function renderDobryPBRScene(data) {
   (data.aptInternalWalls||[]).forEach(w=>{if(!w?.a||!w?.b)return;const a={x:(w.a.x-cx)/100*fit,z:(w.a.y-cy)/100*fit},b={x:(w.b.x-cx)/100*fit,z:(w.b.y-cy)/100*fit};const len=Math.hypot(b.x-a.x,b.z-a.z);if(len<.08)return;const m=new THREE.Mesh(new THREE.BoxGeometry(len,height,.11),mats.wall.clone());m.position.set((a.x+b.x)/2,height/2,(a.z+b.z)/2);m.rotation.y=-Math.atan2(b.z-a.z,b.x-a.x);m.castShadow=true;m.receiveShadow=true;roomGroup.add(m);});
   const firstRoom=polygons[0];const furnitureBounds={minX:Math.min(...firstRoom.map(p=>p.x)),maxX:Math.max(...firstRoom.map(p=>p.x)),minZ:Math.min(...firstRoom.map(p=>p.z)),maxZ:Math.max(...firstRoom.map(p=>p.z))};
   addFurniture(roomGroup,mats,furnitureBounds);
-  await loadReferenceFurniture(roomGroup,furnitureBounds,fit);
+  // Furniture is generated locally. Remote GLB downloads are intentionally not required for startup.
   // Curtains on the same edges that carry cornices in the user's plan
   polygons.forEach(poly=>{for(let i=0;i<poly.length;i++){if(windowEdges.has(i))addCurtains(roomGroup,mats,edgeInfo(poly,i),height,data.preferredCurtainColor);}});
   // Visible perimeter ceiling profile, with a dark reveal for shadow-gap systems.
@@ -306,29 +271,33 @@ export async function renderDobryPBRScene(data) {
   const hemi=new THREE.HemisphereLight(0xe7f1ff,0x8e7760,isMobile?1.25:1.45);hemi.userData.isHemi=true;scene.add(hemi);
   const ambient=new THREE.AmbientLight(0xffffff,.28);ambient.userData.isAmbient=true;scene.add(ambient);
   const sun=new THREE.DirectionalLight(0xffedcf,isMobile?2.4:3.2);sun.position.set(bounds.minX-3,height+5,bounds.minZ-4);sun.castShadow=true;sun.userData.isSun=true;sun.shadow.mapSize.set(isMobile?1024:2048,isMobile?1024:2048);sun.shadow.camera.left=-8;sun.shadow.camera.right=8;sun.shadow.camera.top=8;sun.shadow.camera.bottom=-8;sun.shadow.bias=-.00018;sun.shadow.normalBias=.025;sun.shadow.radius=isMobile?3:5;scene.add(sun);scene.add(sun.target);
-  // HDR environment from the reference PBR project; use a generated studio environment if the network is unavailable.
-  let pmrem=null,envTexture=null,nightEnvTexture=null;
-  try{pmrem=new THREE.PMREMGenerator(renderer);pmrem.compileEquirectangularShader();const hdr=await withTimeout(new RGBELoader().setDataType(THREE.HalfFloatType).loadAsync(CDN_HDR),6000,'Day HDRI loading');envTexture=pmrem.fromEquirectangular(hdr).texture;scene.environment=envTexture;hdr.dispose();
-    try{const nightHdr=await withTimeout(new RGBELoader().setDataType(THREE.HalfFloatType).loadAsync('https://nurygus.github.io/pbr_demo_3d/textures/hdri/moonless_golf_256.hdr'),5000,'Night HDRI loading');nightEnvTexture=pmrem.fromEquirectangular(nightHdr).texture;nightHdr.dispose();}catch(nightErr){console.warn('Night HDRI unavailable; reusing day environment.',nightErr);}
-  }catch(err){try{const env=new RoomEnvironment();envTexture=pmrem?.fromScene(env,.04)?.texture||null;if(envTexture)scene.environment=envTexture;env.dispose();}catch(e){console.warn('PBR environment fallback',e);}}
-  scene.userData.dmDayEnv=envTexture;scene.userData.dmNightEnv=nightEnvTexture;
-  // Post-processing: SSAO for contact depth + restrained bloom. Disabled on low-power mobile.
-  let composer=null,n8aoPass=null;
-  if(!isMobile){try{composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));try{const n8=await import('n8ao');n8aoPass=new n8.N8AOPass(scene,camera,W,H);if(n8aoPass.configuration){n8aoPass.configuration.aoSamples=16;n8aoPass.configuration.denoiseSamples=8;n8aoPass.configuration.denoiseRadius=12;n8aoPass.configuration.aoRadius=.42;n8aoPass.configuration.intensity=2.2;}composer.addPass(n8aoPass);}catch(n8err){console.warn('N8AO unavailable, using built-in SSAO',n8err);const ao=new SSAOPass(scene,camera,W,H);ao.kernelRadius=14;ao.minDistance=.002;ao.maxDistance=.16;composer.addPass(ao);}const bloom=new UnrealBloomPass(new THREE.Vector2(W,H),.10,.32,.9);composer.addPass(bloom);composer.addPass(new OutputPass());}catch(e){console.warn('Postprocessing fallback',e);composer=null;}}
+  // Local procedural studio environment: no HDR downloads or external dependencies.
+  let pmrem=null,envTexture=null;
+  try {
+    const envCanvas=document.createElement('canvas');envCanvas.width=512;envCanvas.height=256;
+    const eg=envCanvas.getContext('2d');
+    const grad=eg.createLinearGradient(0,0,0,256);grad.addColorStop(0,'#8ca8c4');grad.addColorStop(.48,'#e8edf0');grad.addColorStop(.72,'#b9c5ce');grad.addColorStop(1,'#46515d');eg.fillStyle=grad;eg.fillRect(0,0,512,256);
+    eg.fillStyle='rgba(255,246,224,.92)';eg.fillRect(78,48,92,70);eg.fillRect(350,58,78,58);
+    eg.fillStyle='rgba(255,255,255,.48)';eg.fillRect(82,52,84,62);eg.fillRect(354,62,70,50);
+    const envSource=new THREE.CanvasTexture(envCanvas);envSource.mapping=THREE.EquirectangularReflectionMapping;envSource.colorSpace=THREE.SRGBColorSpace;
+    pmrem=new THREE.PMREMGenerator(renderer);pmrem.compileEquirectangularShader();envTexture=pmrem.fromEquirectangular(envSource).texture;scene.environment=envTexture;envSource.dispose();
+  } catch(envErr) { console.warn('Local environment fallback',envErr); }
+  scene.userData.dmDayEnv=envTexture;scene.userData.dmNightEnv=envTexture;
+  // Render directly. The base scene never waits for post-processing modules or CDN imports.
   // Give all room geometry proper shadow receiving/casting behavior.
   roomGroup.traverse(o=>{if(o.isMesh){if(o.name==='PBR Floor'||o.userData.isWall||o.name==='Ceiling')o.receiveShadow=true;if(o.name!=='PBR Floor')o.castShadow=o.castShadow!==false;}});
   const controlsCleanup=setupWalkControls(host,camera,renderer,polygons,bounds);addLightingControls(host,lightObjects,renderer,scene,roomGroup,mats,data);
-  let resizeTimer=0;const onResize=()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{const w=Math.max(320,host.clientWidth||window.innerWidth),h=Math.max(280,host.clientHeight||window.innerHeight-100);camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);composer?.setSize(w,h);},80);};window.addEventListener('resize',onResize);
-  let raf=0;const render=()=>{raf=requestAnimationFrame(render);if(composer)composer.render();else renderer.render(scene,camera);};render();
-  const dispose=()=>{cancelAnimationFrame(raf);controlsCleanup();window.removeEventListener('resize',onResize);composer?.dispose?.();scene.traverse(o=>{if(o.geometry)o.geometry.dispose();const mm=Array.isArray(o.material)?o.material:[o.material];mm.filter(Boolean).forEach(m=>{['map','normalMap','bumpMap','roughnessMap','metalnessMap','emissiveMap'].forEach(k=>m[k]?.dispose?.());m.dispose?.();});});envTexture?.dispose?.();nightEnvTexture?.dispose?.();pmrem?.dispose?.();renderer.dispose();if(renderer.domElement.parentNode)renderer.domElement.parentNode.removeChild(renderer.domElement);host.querySelectorAll('.dm-pbr-controls,.dm-pbr-joystick,.dm-pbr-look,.dm-pbr-hint,style').forEach(x=>x.remove());};
-  state={renderer,scene,camera,dispose};window.__dobryPbrCapture=()=>{if(composer)composer.render();else renderer.render(scene,camera);return renderer.domElement.toDataURL('image/png');};
+  let resizeTimer=0;const onResize=()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{const w=Math.max(320,host.clientWidth||window.innerWidth),h=Math.max(280,host.clientHeight||window.innerHeight-100);camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);},80);};window.addEventListener('resize',onResize);
+  let raf=0;const render=()=>{raf=requestAnimationFrame(render);renderer.render(scene,camera);};render();
+  const dispose=()=>{cancelAnimationFrame(raf);controlsCleanup();window.removeEventListener('resize',onResize);scene.traverse(o=>{if(o.geometry)o.geometry.dispose();const mm=Array.isArray(o.material)?o.material:[o.material];mm.filter(Boolean).forEach(m=>{['map','normalMap','bumpMap','roughnessMap','metalnessMap','emissiveMap'].forEach(k=>m[k]?.dispose?.());m.dispose?.();});});envTexture?.dispose?.();pmrem?.dispose?.();renderer.dispose();if(renderer.domElement.parentNode)renderer.domElement.parentNode.removeChild(renderer.domElement);host.querySelectorAll('.dm-pbr-controls,.dm-pbr-joystick,.dm-pbr-look,.dm-pbr-hint,style').forEach(x=>x.remove());};
+  state={renderer,scene,camera,dispose};window.__dobryPbrCapture=()=>{renderer.render(scene,camera);return renderer.domElement.toDataURL('image/png');};
   window.stopDobryPhotoRender=()=>{const m=document.getElementById('dm-pbr-photo-modal');if(m)m.remove();};
   window.startDobryPhotoRender=()=>{
     if(!window.__dobryPbrCapture)return;
     try{
       const oldDpr=renderer.getPixelRatio(),w=Math.max(320,host.clientWidth||W),h=Math.max(280,host.clientHeight||H),hiDpr=Math.min(2,Math.max(oldDpr,1.5));
-      cancelAnimationFrame(raf);renderer.setPixelRatio(hiDpr);renderer.setSize(w,h);composer?.setSize(w,h);if(composer)composer.render();else renderer.render(scene,camera);
-      const url=renderer.domElement.toDataURL('image/png');renderer.setPixelRatio(oldDpr);renderer.setSize(w,h);composer?.setSize(w,h);raf=requestAnimationFrame(render);
+      cancelAnimationFrame(raf);renderer.setPixelRatio(hiDpr);renderer.setSize(w,h);renderer.render(scene,camera);
+      const url=renderer.domElement.toDataURL('image/png');renderer.setPixelRatio(oldDpr);renderer.setSize(w,h);raf=requestAnimationFrame(render);
       window.stopDobryPhotoRender();const modal=document.createElement('div');modal.id='dm-pbr-photo-modal';modal.style.cssText='position:absolute;inset:0;z-index:50;background:rgba(7,9,12,.96);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px;gap:12px;color:#fff;font:13px system-ui';
       const title=document.createElement('div');title.textContent='Фоторендер HD · PBR';title.style.fontWeight='700';const img=document.createElement('img');img.src=url;img.style.cssText='max-width:100%;max-height:calc(100% - 70px);object-fit:contain;border-radius:8px';
       const actions=document.createElement('div');actions.style.cssText='display:flex;gap:8px';const save=document.createElement('a');save.href=url;save.download='dobry-master-pbr-hd.png';save.textContent='Сохранить фото';save.style.cssText='padding:10px 16px;background:#d2b58a;color:#171717;border-radius:8px;text-decoration:none;font-weight:700';const close=document.createElement('button');close.textContent='Вернуться в сцену';close.style.cssText='padding:10px 16px;border:1px solid #ffffff55;background:#ffffff12;color:#fff;border-radius:8px';close.onclick=()=>modal.remove();actions.append(save,close);modal.append(title,img,actions);host.appendChild(modal);
