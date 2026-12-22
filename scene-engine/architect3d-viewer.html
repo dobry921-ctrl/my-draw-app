@@ -178,7 +178,7 @@ function installBoundaryGuard(){
 }
 function enterWalk(){
   if(!blueprint||walk)return;
-  walk=true;mobile=matchMedia('(pointer:coarse)').matches;
+  walk=true;mobile=matchMedia('(pointer:coarse)').matches||Number(navigator.maxTouchPoints||0)>0;
   const three=blueprint.three,spawn=safePoint(polygon);
   three.fpscontrols.teleport(spawn.x,spawn.y,0);
   three.fpscamera.rotation.order='YXZ';
