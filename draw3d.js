@@ -12,6 +12,8 @@
         let _threeDrag = null;
         let _threeRenderFrame = null;
         let _threePostDispose = null;
+        // PMREM render targets for the licensed PBR environment maps.
+        let _pbrEnvTargets = [];
         // Фото реальной комнаты → текстуры пола/стен в 3D
         let roomPhotoImg = null;
         let roomPhotoUrl = null;
@@ -620,6 +622,8 @@
                     _threeScene.clear ? _threeScene.clear() : null;
                 } catch (e) {}
             }
+            _pbrEnvTargets.forEach(function (target) { try { if (target && target.dispose) target.dispose(); } catch (e) {} });
+            _pbrEnvTargets = [];
             _glowTexCache = null;
             _threeRenderFrame = null;
             if (_threePostDispose) {
@@ -908,6 +912,78 @@
                 _maxAniso = 4;
             }
             if (isMobile3d) _maxAniso = 2;  // 8× на мобиле — лишний расход без видимого выигрыша
+
+            // DM PBR integration v1: licensed material maps + image-based lighting.
+            // The room contour, fixtures, camera controls and quote-photo pipeline remain the original Dobry Master implementation.
+            let pbrFloorMaps = null;
+            let pbrWallMaps = null;
+            let pbrEnvDay = null;
+            let pbrEnvNight = null;
+            try {
+                const pbrLoader = new THREE.TextureLoader();
+                const pbrRoot = './assets/pbr/';
+                const loadedPbr = await Promise.all([
+                    pbrLoader.loadAsync(pbrRoot + 'floor-albedo.jpg'),
+                    pbrLoader.loadAsync(pbrRoot + 'floor-arm.jpg'),
+                    pbrLoader.loadAsync(pbrRoot + 'floor-normal.jpg'),
+                    pbrLoader.loadAsync(pbrRoot + 'wall-arm.jpg'),
+                    pbrLoader.loadAsync(pbrRoot + 'wall-normal.jpg'),
+                    pbrLoader.loadAsync(pbrRoot + 'environment-day.jpg'),
+                    pbrLoader.loadAsync(pbrRoot + 'environment-night.jpg')
+                ]);
+                const floorAlbedo = loadedPbr[0];
+                const floorArm = loadedPbr[1];
+                const floorNormal = loadedPbr[2];
+                const wallArm = loadedPbr[3];
+                const wallNormal = loadedPbr[4];
+                const envDaySource = loadedPbr[5];
+                const envNightSource = loadedPbr[6];
+                function tunePbrTexture(texture, isColor) {
+                    texture.wrapS = THREE.RepeatWrapping;
+                    texture.wrapT = THREE.RepeatWrapping;
+                    texture.anisotropy = _maxAniso;
+                    texture.generateMipmaps = true;
+                    texture.minFilter = THREE.LinearMipmapLinearFilter;
+                    texture.magFilter = THREE.LinearFilter;
+                    if (isColor && THREE.sRGBEncoding) texture.encoding = THREE.sRGBEncoding;
+                    else if (!isColor && THREE.LinearEncoding !== undefined) texture.encoding = THREE.LinearEncoding;
+                    texture.needsUpdate = true;
+                }
+                [floorAlbedo, floorArm, floorNormal, wallArm, wallNormal].forEach(function (t, i) {
+                    tunePbrTexture(t, i === 0);
+                });
+                floorAlbedo.userData = floorAlbedo.userData || {};
+                // 1.5 m repeat gives a believable board scale in rooms of different sizes.
+                floorAlbedo.userData.tileMetersX = 1.5;
+                floorAlbedo.userData.tileMetersZ = 1.5;
+                pbrFloorMaps = { albedo: floorAlbedo, arm: floorArm, normal: floorNormal };
+                pbrWallMaps = { arm: wallArm, normal: wallNormal };
+
+                envDaySource.mapping = THREE.EquirectangularReflectionMapping;
+                envNightSource.mapping = THREE.EquirectangularReflectionMapping;
+                if (THREE.sRGBEncoding) {
+                    envDaySource.encoding = THREE.sRGBEncoding;
+                    envNightSource.encoding = THREE.sRGBEncoding;
+                }
+                const pmrem = new THREE.PMREMGenerator(renderer);
+                pmrem.compileEquirectangularShader();
+                const dayTarget = pmrem.fromEquirectangular(envDaySource);
+                const nightTarget = pmrem.fromEquirectangular(envNightSource);
+                _pbrEnvTargets.push(dayTarget, nightTarget);
+                pbrEnvDay = dayTarget.texture;
+                pbrEnvNight = nightTarget.texture;
+                scene.environment = pbrEnvDay;
+                pmrem.dispose();
+                envDaySource.dispose();
+                envNightSource.dispose();
+                console.info('[DobryMaster PBR] floor/wall maps and day/night IBL loaded');
+            } catch (pbrError) {
+                console.warn('[DobryMaster PBR] asset loading failed; original material fallback kept:', pbrError);
+                pbrFloorMaps = null;
+                pbrWallMaps = null;
+                pbrEnvDay = null;
+                pbrEnvNight = null;
+            }
 
             // ===== Свет: раздельные бюджеты =====
             // env  — окна/солнце/ТВ (не отнимают слоты у приборов)
@@ -1269,18 +1345,19 @@
             // Текстуры: из фото комнаты или процедурные
             const photoTex = makeTexturesFromRoomPhoto(THREE);
             // Ламинат матовый: небольшой рассеянный блик, без зеркальных отражений сцены
-            const floorTexActive = photoTex ? photoTex.floorTex : makeLaminateTexture();
+            const floorTexActive = photoTex ? photoTex.floorTex : (pbrFloorMaps ? pbrFloorMaps.albedo : makeLaminateTexture());
             const floorMat = new THREE.MeshStandardMaterial({
                 map: floorTexActive,
-                // цвет палитры умножается на текстуру — текстура почти нейтральная
-                color: preferredFloorColor
-                    ? new THREE.Color(preferredFloorColor)
-                    : new THREE.Color(0xc9a66b),
-                roughness: 0.82,
-                metalness: 0.0,
-                bumpMap: floorTexActive,
+                color: preferredFloorColor ? new THREE.Color(preferredFloorColor) : (pbrFloorMaps ? 0xffffff : new THREE.Color(0xc9a66b)),
+                roughness: pbrFloorMaps ? 1.0 : 0.82,
+                metalness: pbrFloorMaps ? 1.0 : 0.0,
+                roughnessMap: pbrFloorMaps ? pbrFloorMaps.arm : null,
+                metalnessMap: pbrFloorMaps ? pbrFloorMaps.arm : null,
+                normalMap: pbrFloorMaps ? pbrFloorMaps.normal : null,
+                normalScale: pbrFloorMaps ? new THREE.Vector2(0.42, 0.42) : new THREE.Vector2(1, 1),
+                bumpMap: pbrFloorMaps ? null : floorTexActive,
                 bumpScale: 0.012,
-                envMapIntensity: 0.28,
+                envMapIntensity: pbrFloorMaps ? 1.05 : 0.28,
                 side: THREE.FrontSide
             });
             const floorGeo = makeRoomPlaneGeometry(0, 0);
@@ -1310,14 +1387,20 @@
 
             // Стены
             const wallTexture = makeWallpaperTexture();
+            wallTexture.wrapS = THREE.RepeatWrapping;
+            wallTexture.wrapT = THREE.RepeatWrapping;
             const wallMat = new THREE.MeshStandardMaterial({
-                map: wallTexture, // фактурная штукатурка
+                map: wallTexture,
                 color: preferredWallColor ? parseInt(String(preferredWallColor).replace('#', ''), 16) : 0xc8cacd,
-                roughness: 0.94,
-                metalness: 0.0,
-                bumpMap: wallTexture,
+                roughness: pbrWallMaps ? 1.0 : 0.94,
+                metalness: pbrWallMaps ? 1.0 : 0.0,
+                roughnessMap: pbrWallMaps ? pbrWallMaps.arm : null,
+                metalnessMap: pbrWallMaps ? pbrWallMaps.arm : null,
+                normalMap: pbrWallMaps ? pbrWallMaps.normal : null,
+                normalScale: pbrWallMaps ? new THREE.Vector2(0.28, 0.28) : new THREE.Vector2(1, 1),
+                bumpMap: pbrWallMaps ? null : wallTexture,
                 bumpScale: 0.0025,
-                envMapIntensity: 0.18,
+                envMapIntensity: pbrWallMaps ? 0.85 : 0.18,
                 side: THREE.DoubleSide,
                 polygonOffset: true,
                 polygonOffsetFactor: 1,
@@ -2434,6 +2517,7 @@
                     if (e.light) e.light.intensity = isNight ? e.night : e.day;
                 });
                 scene.background = new THREE.Color(isNight ? 0x050508 : 0x1a1a1a);
+                if (pbrEnvDay && pbrEnvNight) scene.environment = isNight ? pbrEnvNight : pbrEnvDay;
                 // Вид за окном тоже должен соответствовать времени суток —
                 // иначе снаружи всегда закат, даже когда в комнате ночь
                 viewMatsList.forEach(function (v) {
