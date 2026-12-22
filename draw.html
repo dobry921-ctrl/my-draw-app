@@ -320,19 +320,13 @@
 
 </style>
 
-    <!-- Отдельный современный стек только для статичного фоторендера.
-         Основной редактор остаётся на Three.js r128 без миграции и риска сломать чертёж. -->
+    <!-- PBR-движок интерьерной сцены. Механика редактора чертежа остаётся отдельной. -->
     <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
-        "three/": "https://cdn.jsdelivr.net/npm/three@0.187.0/",
-        "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
-        "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
-        "three/examples/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/",
-        "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.10.1/src/index.js",
-"three-mesh-bvh/webgpu": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.10.1/src/webgpu/index.js",
-"three-gpu-pathtracer/webgpu": "https://cdn.jsdelivr.net/npm/three-gpu-pathtracer@0.0.31/src/webgpu/index.js"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+        "n8ao": "https://unpkg.com/n8ao@1.10.1/dist/N8AO.js"
       }
     }
     </script>
@@ -5987,7 +5981,7 @@ function getCurrentCeilingPayload() {
         }
 
         </script>
-        <script src="draw3d.js?v=20261221_rebuild1"></script>
+        <script src="draw3d.js?v=20261222-pbr1"></script>
         <!-- 3D-модуль вынесен в draw3d.js (не встраивать обратно целиком) -->
         <script>
         // ---- Каталог карнизов из URL (?cornices=Имя1|Имя2) ----
@@ -6701,6 +6695,6 @@ function getCurrentCeilingPayload() {
         alert('Модуль фоторендера ещё не загрузился. Проверьте подключение к интернету и обновите страницу.');
       };
     </script>
-    <script type="module" src="draw3d-pathtracer.js?v=20261220a"></script>
+
 </body>
 </html>
