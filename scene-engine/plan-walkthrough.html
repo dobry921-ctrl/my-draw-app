@@ -1512,7 +1512,7 @@ function dmFindWalkStart(poly){
   }
   return best || [poly.reduce((a,p)=>a+p[0],0)/poly.length,poly.reduce((a,p)=>a+p[1],0)/poly.length];
 }
-function dmApplyPlan(raw){
+async function dmApplyPlan(raw){
   if(!raw || !Array.isArray(raw.points) || raw.points.length<3) throw new Error('В чертеже нет корректного контура комнаты');
   const pts=raw.points.map(p=>({x:Number(p.x),y:Number(p.y)}));
   if(pts.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y))) throw new Error('Некорректные координаты контура');
@@ -1538,13 +1538,13 @@ function dmApplyPlan(raw){
   state.demolished=[];
   sigArch=sigFurn=sigLabels='';
   if(inited){sync(true);buildFurn();showLabels(false);}
-  if(!active){enter().then(()=>setMode('walk')).catch(e=>console.error('Dynamic 3D start failed',e));}
+  if(!active){await enter();setMode('walk');}
   else {setMode('walk');}
   document.title='Dobry Master — 3D по чертежу';
 }
-window.addEventListener('message',ev=>{
+window.addEventListener('message',async ev=>{
   if(ev.origin!==location.origin || !ev.data || ev.data.type!=='DOBRY_MASTER_PLAN') return;
-  try{dmApplyPlan(ev.data.payload);ev.source?.postMessage({type:'DOBRY_MASTER_PLAN_READY'},ev.origin);}
+  try{await dmApplyPlan(ev.data.payload);ev.source?.postMessage({type:'DOBRY_MASTER_PLAN_READY'},ev.origin);}
   catch(err){ev.source?.postMessage({type:'DOBRY_MASTER_PLAN_ERROR',message:String(err.message||err)},ev.origin);}
 });
 
