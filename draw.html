@@ -321,13 +321,8 @@
 </style>
 
     <!-- PBR-движок интерьерной сцены. Механика редактора чертежа остаётся отдельной. -->
-    <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
-      }
-    }
-    </script>
+    <!-- Three.js загружается существующим loadThreeJs() из draw3d.js. -->
+
 
 </head>
 <body>
@@ -5979,7 +5974,7 @@ function getCurrentCeilingPayload() {
         }
 
         </script>
-        <script src="draw3d.js?v=20261222-local1"></script>
+        <script src="draw3d.js?v=20261222-global2"></script>
         <!-- 3D-модуль вынесен в draw3d.js (не встраивать обратно целиком) -->
         <script>
         // ---- Каталог карнизов из URL (?cornices=Имя1|Имя2) ----
