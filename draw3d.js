@@ -3129,11 +3129,15 @@
                             joint.position.set(p.x, roomH - 0.007, p.z);
                             scene.add(joint); _track(joint);
                         }
-                        const moduleType = ['spot', 'linear', 'pendant'].includes(f.track_module_type) ? f.track_module_type : 'spot';
-                        const moduleSpacing = Math.max(0.45, Math.min(2.0, (Number(f.track_spacing_cm) || 90) / 100));
-                        const moduleStart = Math.min(moduleSpacing / 2, totalLen / 2);
-                        let moduleIndex = 0;
-                        for (let dist = moduleStart; dist < totalLen - 0.10 && moduleIndex < 32; dist += moduleSpacing, moduleIndex++) {
+                        let trackModules = Array.isArray(f.track_modules) && f.track_modules.length ? f.track_modules.slice(0, 24) : null;
+                        if (!trackModules) {
+                            const spacing = Math.max(0.45, Math.min(2.0, (Number(f.track_spacing_cm) || 90) / 100));
+                            const count = Math.max(1, Math.min(24, Math.floor(totalLen / spacing)));
+                            trackModules = Array.from({ length: count }, (_, i) => ({ type: f.track_module_type || 'spot', position: (i + 1) / (count + 1) }));
+                        }
+                        trackModules.forEach(function (trackModule, moduleIndex) {
+                            const dist = Math.max(0.12, Math.min(totalLen - 0.12, Number(trackModule.position) * totalLen));
+                            const moduleType = ['spot', 'linear', 'pendant'].includes(trackModule.type) ? trackModule.type : 'spot';
                             let acc = 0, px = ptsM[0].x, pz = ptsM[0].z, angle = 0;
                             for (let s = 0; s < segs.length; s++) {
                                 if (acc + segs[s].len >= dist) {
@@ -3181,7 +3185,7 @@
                             module.userData.trackModuleIndex = moduleIndex;
                             scene.add(module); _track(module);
                             ceilingLights.push({ kind: 'track', light: null, mesh: lens, baseIntensity: 0, baseEmissive: 1.35, onColor: 0xfff0c8, offColor: 0x77736b });
-                        }
+                        });
                     }
                     // Световая полоса 15 Вт/м — число точек подстраиваем под оставшийся бюджет
                     const stripWatts = totalLen * LIGHT_WATTS.strip_per_m;
