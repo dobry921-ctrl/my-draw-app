@@ -786,10 +786,24 @@
                         const s = toS(p.x, p.y);
                         if (i === 0) ctx.moveTo(s.x, s.y); else ctx.lineTo(s.x, s.y);
                     });
-                    ctx.strokeStyle = isTrack ? '#9b59b6' : '#f1c40f';
-                    ctx.lineWidth = isTrack ? 5 : 4;
+                    ctx.strokeStyle = isTrack ? '#20252b' : '#f1c40f';
+                    ctx.lineWidth = isTrack ? 7 : 4;
                     ctx.lineCap = 'round';
+                    ctx.lineJoin = 'round';
                     ctx.stroke();
+                    if (isTrack) {
+                        ctx.strokeStyle = '#aeb5bd'; ctx.lineWidth = 2; ctx.stroke();
+                        for (let k = 0; k < f.points.length - 1; k++) {
+                            const a = toS(f.points[k].x, f.points[k].y), b = toS(f.points[k + 1].x, f.points[k + 1].y);
+                            const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
+                            for (let dist = 28; dist < len - 12; dist += 68) {
+                                const t = dist / len;
+                                ctx.beginPath(); ctx.arc(a.x + dx * t, a.y + dy * t, 3.5, 0, Math.PI * 2);
+                                ctx.fillStyle = '#f2f4f6'; ctx.fill();
+                                ctx.strokeStyle = '#20252b'; ctx.lineWidth = 1.5; ctx.stroke();
+                            }
+                        }
+                    }
                 } else if (f.x != null) {
                     const s = toS(f.x, f.y);
                     ctx.beginPath();
