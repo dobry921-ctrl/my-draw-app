@@ -3090,14 +3090,14 @@
                             const rail = new THREE.Group();
                             rail.position.set((a.x + b.x) / 2, roomH - 0.018, (a.z + b.z) / 2);
                             rail.rotation.y = -Math.atan2(dz, dx);
-                            const body = new THREE.Mesh(new THREE.BoxGeometry(len, 0.034, 0.052), trackBodyMat);
+                            const body = new THREE.Mesh(new THREE.BoxGeometry(len, 0.014, 0.048), trackBodyMat);
                             rail.add(body);
-                            const slot = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.02, len - 0.025), 0.004, 0.018), trackSlotMat);
-                            slot.position.set(0, -0.019, 0);
+                            const slot = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.02, len - 0.025), 0.003, 0.015), trackSlotMat);
+                            slot.position.set(0, -0.0085, 0);
                             rail.add(slot);
                             [-0.006, 0.006].forEach(function (z) {
-                                const contact = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.02, len - 0.04), 0.0025, 0.0025), trackContactMat);
-                                contact.position.set(0, -0.0215, z);
+                                const contact = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.02, len - 0.04), 0.0015, 0.002), trackContactMat);
+                                contact.position.set(0, -0.0105, z);
                                 rail.add(contact);
                             });
                             scene.add(rail);
@@ -3125,8 +3125,8 @@
                         // Угловые стыки профиля и магнитные LED-модули, защёлкивающиеся в шину.
                         for (let i = 1; i < ptsM.length - 1; i++) {
                             const p = ptsM[i];
-                            const joint = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.036, 0.058), trackBodyMat);
-                            joint.position.set(p.x, roomH - 0.018, p.z);
+                            const joint = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.014, 0.052), trackBodyMat);
+                            joint.position.set(p.x, roomH - 0.007, p.z);
                             scene.add(joint); _track(joint);
                         }
                         for (let dist = Math.min(0.45, totalLen * 0.35); dist < totalLen - 0.18; dist += 0.9) {
@@ -3142,17 +3142,17 @@
                                 acc += segs[s].len;
                             }
                             const module = new THREE.Group();
-                            module.position.set(px, roomH - 0.045, pz);
+                            module.position.set(px, roomH - 0.012, pz);
                             module.rotation.y = angle;
-                            const adapter = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.012, 0.036), trackModuleMat);
-                            adapter.position.y = -0.008;
+                            const adapter = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.008, 0.036), trackModuleMat);
+                            adapter.position.y = -0.005;
                             module.add(adapter);
-                            const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.042, 0.105, 18), trackModuleMat);
-                            housing.position.y = -0.066;
+                            const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.042, 0.10, 18), trackModuleMat);
+                            housing.position.y = -0.064;
                             module.add(housing);
                             const lens = new THREE.Mesh(new THREE.CircleGeometry(0.029, 20), trackLensMat);
                             lens.rotation.x = Math.PI / 2;
-                            lens.position.y = -0.12;
+                            lens.position.y = -0.115;
                             module.add(lens);
                             scene.add(module); _track(module);
                             ceilingLights.push({ kind: 'track', light: null, mesh: lens, baseIntensity: 0, baseEmissive: 1.35, onColor: 0xfff0c8, offColor: 0x77736b });
