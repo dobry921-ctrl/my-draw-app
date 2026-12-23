@@ -558,6 +558,9 @@
                 </select>
             </div>
 
+            <div id="track-system-hint" style="display:none;font-size:11px;line-height:1.35;color:#596579;margin:-1px 0 6px 2px;">
+                Магнитный профиль 48 В: алюминиевая шина, контактный паз и съёмные поворотные LED-споты. Трасса строится по точкам.
+            </div>
             <!-- Точная форма полосы: без свободной руки — точные 90° и одинаковый отступ -->
             <div id="strip-precise-row" style="display:none;margin-top:2px;margin-bottom:6px;padding:8px;background:#f4f7fb;border:1px solid #dde5ee;border-radius:8px;">
                 <div style="display:flex;gap:4px;margin-bottom:6px;">
@@ -3673,6 +3676,9 @@
         function selectStripMaterialFromSelect() {
             const sel = document.getElementById('strip-material-select');
             if (sel && sel.value) selectedStripMaterial = sel.value;
+            const hint = document.getElementById('track-system-hint');
+            if (hint) hint.style.display = (sel && /трек|track/i.test(sel.value)) ? 'block' : 'none';
+            draw();
         }
 
         function setSpotKind(kind) {
@@ -3744,6 +3750,9 @@
             if (evenRow) evenRow.style.display = (sub === 'spot' && pointPlaceMode === 'even') ? 'flex' : 'none';
             if (chRow) chRow.style.display = sub === 'chandelier' ? 'block' : 'none';
             if (stripRow) stripRow.style.display = sub === 'strip' ? 'flex' : 'none';
+            const trackHint = document.getElementById('track-system-hint');
+            const stripTypeSelect = document.getElementById('strip-material-select');
+            if (trackHint) trackHint.style.display = (sub === 'strip' && stripTypeSelect && /трек|track/i.test(stripTypeSelect.value)) ? 'block' : 'none';
             const stripPreciseRow = document.getElementById('strip-precise-row');
             if (stripPreciseRow) stripPreciseRow.style.display = sub === 'strip' ? 'block' : 'none';
             if (sub !== 'strip') { stripPreciseShape = null; stripPreciseAnchor = null; }
