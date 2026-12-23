@@ -1438,7 +1438,7 @@
             // с конца списка — верхние объекты
             for (let i = fixtures.length - 1; i >= 0; i--) {
                 const f = fixtures[i];
-                if (f.type === 'strip' && f.points && f.points.length >= 2) {
+                if ((f.type === 'strip' || f.type === 'track') && f.points && f.points.length >= 2) {
                     for (let k = 0; k < f.points.length - 1; k++) {
                         if (distPointToSegment(worldPos, f.points[k], f.points[k + 1]) < hitR) {
                             return { idx: i, mode: 'strip' };
@@ -2531,7 +2531,7 @@
                 return reprojectPointAcrossEdge(oldPoints[i], oldPoints[(i + 1) % n], newPoints[i], newPoints[(i + 1) % n], p);
             }
             (fixtures || []).forEach(function (f) {
-                if (f.type === 'strip' && Array.isArray(f.points)) {
+                if ((f.type === 'strip' || f.type === 'track') && Array.isArray(f.points)) {
                     f.points = f.points.map(function (pt) {
                         return remapPt(pt);
                     });
@@ -3050,7 +3050,7 @@
             if (!pts || pts.length < 2) return;
 
             pushLightingUndo(snapshotFixtures());
-            const cnt = fixtures.filter(function (f) { return f.type === 'strip'; }).length + 1;
+            const cnt = fixtures.filter(function (f) { return (f.type === 'strip' || f.type === 'track'); }).length + 1;
             const offsets = stripWallOffsets(pts);
             const totalLen = polylineLength(pts);
             fixtures.push({
@@ -3252,7 +3252,7 @@
         }
         function updateLightDragBar() {
             const f = selectedFixtureIdx >= 0 ? fixtures[selectedFixtureIdx] : null;
-            const isStrip = f && f.type === 'strip';
+            const isStrip = f && (f.type === 'strip' || f.type === 'track');
             const rb = document.getElementById('rotate-strip-btn');
             const rb2 = document.getElementById('rotate-strip-btn-m');
             if (rb) rb.style.display = isStrip ? 'inline-block' : 'none';
@@ -3396,7 +3396,7 @@
                 if (f.type === 'spot' || f.type === 'chandelier' || f.type === 'light_point') {
                     others.push({ x: f.x, y: f.y });
                 }
-                if (f.type === 'strip' && f.points) {
+                if ((f.type === 'strip' || f.type === 'track') && f.points) {
                     f.points.forEach(p => others.push({ x: p.x, y: p.y }));
                     if (f.points.length >= 2) {
                         const m = f.points[Math.floor(f.points.length / 2)];
@@ -3712,7 +3712,7 @@
         }
         function isFixtureInsideContour(f) {
             if (!points || points.length < 3) return false;
-            if (f.type === 'strip' && f.points && f.points.length) {
+            if ((f.type === 'strip' || f.type === 'track') && f.points && f.points.length) {
                 // полоса внутри, если середина внутри
                 const mid = f.points[Math.floor(f.points.length / 2)];
                 return pointInPolygon(mid, points);
@@ -3901,7 +3901,7 @@
                 if (Number.isFinite(manual) && manual > 0) len = manual;
             }
             pushLightingUndo(snapshotFixtures());
-            const n = fixtures.filter(f => f.type === 'strip').length + 1;
+            const n = fixtures.filter(f => (f.type === 'strip' || f.type === 'track')).length + 1;
             const offsets = stripWallOffsets(stripDraft);
             fixtures.push({
                 type: 'strip',
@@ -3940,7 +3940,7 @@
                 if (f.type === 'light_point') t = `✦ Светильник ${f.label}`;
                 if (f.type === 'cornice') t = `🪟 ${f.name || f.label} ${f.length_cm ? (f.length_cm + 'см') : ''}${f.with_backlight ? ' 💡' : ''} шторы`;
                 if (f.type === 'chandelier') t = `💡 Люстра ${f.label}`;
-                if (f.type === 'strip') t = `💡 ${f.material || 'Полоса'} ${f.label}: ${f.length_cm || '?'} см`;
+                if ((f.type === 'strip' || f.type === 'track')) t = `💡 ${f.material || 'Полоса'} ${f.label}: ${f.length_cm || '?'} см`;
                 if (outside) t += ' ⚠ вне контура';
                 lines.push(`<div class="fixture-row"><span>${t}</span><button type="button" onclick="removeFixture(${idx})">✕</button></div>`);
             });
@@ -3955,7 +3955,7 @@
                 if (f.type === 'spot') f.label = 'S' + (sn++);
                 if (f.type === 'light_point') f.label = 'T' + (tn++);
                 if (f.type === 'chandelier') f.label = 'L' + (ln++);
-                if (f.type === 'strip') f.label = 'P' + (pn++);
+                if ((f.type === 'strip' || f.type === 'track')) f.label = 'P' + (pn++);
             });
             selectedFixtureIdx = -1;
             updateFixtureList();
@@ -4601,7 +4601,7 @@
                 };
                 if (o.x != null) o.x = asCm(o.x);
                 if (o.y != null) o.y = asCm(o.y);
-                if (o.type === 'strip' && o.points) {
+                if ((o.type === 'strip' || o.type === 'track') && o.points) {
                     o.points = o.points.map(p => ({ x: asCm(p.x), y: asCm(p.y) }));
                 }
                 return o;
@@ -4738,7 +4738,7 @@ function getCurrentCeilingPayload() {
                     o.length_cm = f.length_cm || 0;
                     o.label = f.label || o.name;
                 }
-                if (f.type === 'strip') {
+                if ((f.type === 'strip' || f.type === 'track')) {
                     o.points = (f.points || []).map(p => ({ x: p.x / 100, y: p.y / 100 }));
                     o.length_cm = f.length_cm;
                     o.wall_offsets = f.wall_offsets || [];
@@ -5810,7 +5810,7 @@ function getCurrentCeilingPayload() {
                         ctx.fillStyle = '#c0392b'; ctx.font = 'bold 12px Arial';
                         ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
                         ctx.fillText(f.label || 'L', sp.x + 12, sp.y - 4);
-                    } else if (f.type === 'strip' && f.points && f.points.length >= 2) {
+                    } else if ((f.type === 'strip' || f.type === 'track') && f.points && f.points.length >= 2) {
                         const mat = (f.material || f.name || 'Световая полоса').toString();
                         const isTrack = /трек|track/i.test(mat);
                         ctx.beginPath();
@@ -5925,7 +5925,7 @@ function getCurrentCeilingPayload() {
                 ctx.strokeStyle = '#1a73e8';
                 ctx.lineWidth = 2;
                 ctx.setLineDash([4, 3]);
-                if (sf.type === 'strip' && sf.points) {
+                if (s(f.type === 'strip' || f.type === 'track') && sf.points) {
                     ctx.beginPath();
                     const p0 = toScreen(sf.points[0].x, sf.points[0].y);
                     ctx.moveTo(p0.x, p0.y);
