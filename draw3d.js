@@ -558,7 +558,7 @@
             const c2d = document.getElementById('client-preview-canvas');
             const d3 = document.getElementById('client-preview-3d');
             const hostWrap = document.getElementById('client-preview-host');
-            if (title) title.textContent = _clientPreviewMode === '3d' ? '3D-прогулка по комнате' : '2D план для клиента';
+            if (title) title.textContent = _clientPreviewMode === '3d' ? '3D для клиента (вид снизу)' : '2D план для клиента';
             if (ov) {
                 ov.style.display = 'flex';
                 ov.style.flexDirection = 'column';
@@ -588,7 +588,7 @@
                     await new Promise(function (r) {
                         requestAnimationFrame(function () { requestAnimationFrame(function () { r(); }); });
                     });
-                    await renderClient3DWalkthrough();
+                    await renderClient3DRealistic();
                 } catch (e) {
                     console.error('3D preview initialization failed:', e);
                     var msg = (e && e.message) ? String(e.message).slice(0, 240) : String(e || 'ошибка');
@@ -607,8 +607,6 @@
 
         function closeClientPreview() {
             disposeThreePreview();
-            const walkFrame = document.getElementById('dm-walkthrough-frame');
-            if (walkFrame) { try { walkFrame.src = 'about:blank'; } catch (e) {} walkFrame.remove(); }
             const ov = document.getElementById('client-preview-overlay');
             if (ov) ov.style.display = 'none';
         }
