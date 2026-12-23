@@ -3050,7 +3050,7 @@
                     return;
                 }
 
-                if (t === 'strip' && f.points && f.points.length >= 2) {
+                if ((t === 'strip' || t === 'track') && f.points && f.points.length >= 2) {
                     const isTrack = /трек|track/i.test((f.material || '').toString());
                     const sk = isTrack ? 'track' : 'strip';
                     const r = isTrack ? 0.022 : 0.016;
@@ -3061,25 +3061,41 @@
                         side: THREE.DoubleSide
                     });
                     const ptsM = f.points.map(function (p) { return toM(p.x, p.y); });
+                    // Магнитный трек: алюминиевый прямоугольный профиль с нижним пазом и контактными шинами.
+                    // Геометрия строится по фактической трассе пользователя, а не отдельной декоративной линией.
+                    const trackBodyMat = new THREE.MeshStandardMaterial({ color: 0x17191c, roughness: 0.48, metalness: 0.72 });
+                    const trackSlotMat = new THREE.MeshStandardMaterial({ color: 0x08090b, roughness: 0.72, metalness: 0.25 });
+                    const trackContactMat = new THREE.MeshStandardMaterial({ color: 0xb18a55, roughness: 0.34, metalness: 0.82 });
+                    const trackModuleMat = new THREE.MeshStandardMaterial({ color: 0x25282d, roughness: 0.38, metalness: 0.68 });
+                    const trackLensMat = new THREE.MeshStandardMaterial({ color: 0xfff0c8, emissive: 0xffd98a, emissiveIntensity: 1.35, roughness: 0.22 });
                     for (let i = 0; i < ptsM.length - 1; i++) {
                         const a = ptsM[i], b = ptsM[i + 1];
                         const dx = b.x - a.x, dz = b.z - a.z;
                         const len = Math.hypot(dx, dz) || 0.01;
-                        const mesh = new THREE.Mesh(
-                            new THREE.CylinderGeometry(r, r, len, 10),
-                            stripMat
-                        );
-                        mesh.position.set((a.x + b.x) / 2, roomH - 0.04, (a.z + b.z) / 2);
-                        mesh.rotation.z = Math.PI / 2;
-                        mesh.rotation.y = -Math.atan2(dz, dx);
-                        scene.add(mesh);
-                        ceilingLights.push({
-                            kind: sk, light: null, mesh,
-                            baseIntensity: 0,
-                            baseEmissive: stripMat.emissiveIntensity,
-                            onColor: isTrack ? 0x333333 : 0xfff2aa,
-                            offColor: isTrack ? 0x9a9a9a : 0xb8b8b8
-                        });
+                        if (isTrack) {
+                            const rail = new THREE.Group();
+                            rail.position.set((a.x + b.x) / 2, roomH - 0.018, (a.z + b.z) / 2);
+                            rail.rotation.y = -Math.atan2(dz, dx);
+                            const body = new THREE.Mesh(new THREE.BoxGeometry(len, 0.034, 0.052), trackBodyMat);
+                            rail.add(body);
+                            const slot = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.02, len - 0.025), 0.004, 0.018), trackSlotMat);
+                            slot.position.set(0, -0.019, 0);
+                            rail.add(slot);
+                            [-0.006, 0.006].forEach(function (z) {
+                                const contact = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.02, len - 0.04), 0.0025, 0.0025), trackContactMat);
+                                contact.position.set(0, -0.0215, z);
+                                rail.add(contact);
+                            });
+                            scene.add(rail);
+                            _track(rail);
+                        } else {
+                            const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 10), stripMat);
+                            mesh.position.set((a.x + b.x) / 2, roomH - 0.04, (a.z + b.z) / 2);
+                            mesh.rotation.z = Math.PI / 2;
+                            mesh.rotation.y = -Math.atan2(dz, dx);
+                            scene.add(mesh);
+                            ceilingLights.push({ kind: sk, light: null, mesh, baseIntensity: 0, baseEmissive: stripMat.emissiveIntensity, onColor: 0xfff2aa, offColor: 0xb8b8b8 });
+                        }
                     }
                     // равномерный свет вдоль полосы — реально освещает комнату
                     let totalLen = 0;
@@ -3090,6 +3106,43 @@
                         const len = Math.hypot(dx, dz) || 0.01;
                         segs.push({ a: a, b: b, len: len, dx: dx, dz: dz });
                         totalLen += len;
+                    }
+                    if (isTrack && totalLen > 0) {
+                        // Угловые стыки профиля и магнитные LED-модули, защёлкивающиеся в шину.
+                        for (let i = 1; i < ptsM.length - 1; i++) {
+                            const p = ptsM[i];
+                            const joint = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.036, 0.058), trackBodyMat);
+                            joint.position.set(p.x, roomH - 0.018, p.z);
+                            scene.add(joint); _track(joint);
+                        }
+                        for (let dist = Math.min(0.45, totalLen * 0.35); dist < totalLen - 0.18; dist += 0.9) {
+                            let acc = 0, px = ptsM[0].x, pz = ptsM[0].z, angle = 0;
+                            for (let s = 0; s < segs.length; s++) {
+                                if (acc + segs[s].len >= dist) {
+                                    const tt = (dist - acc) / segs[s].len;
+                                    px = segs[s].a.x + segs[s].dx * tt;
+                                    pz = segs[s].a.z + segs[s].dz * tt;
+                                    angle = -Math.atan2(segs[s].dz, segs[s].dx);
+                                    break;
+                                }
+                                acc += segs[s].len;
+                            }
+                            const module = new THREE.Group();
+                            module.position.set(px, roomH - 0.045, pz);
+                            module.rotation.y = angle;
+                            const adapter = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.012, 0.036), trackModuleMat);
+                            adapter.position.y = -0.008;
+                            module.add(adapter);
+                            const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.042, 0.105, 18), trackModuleMat);
+                            housing.position.y = -0.066;
+                            module.add(housing);
+                            const lens = new THREE.Mesh(new THREE.CircleGeometry(0.029, 20), trackLensMat);
+                            lens.rotation.x = Math.PI / 2;
+                            lens.position.y = -0.12;
+                            module.add(lens);
+                            scene.add(module); _track(module);
+                            ceilingLights.push({ kind: 'track', light: null, mesh: lens, baseIntensity: 0, baseEmissive: 1.35, onColor: 0xfff0c8, offColor: 0x77736b });
+                        }
                     }
                     // Световая полоса 15 Вт/м — число точек подстраиваем под оставшийся бюджет
                     const stripWatts = totalLen * LIGHT_WATTS.strip_per_m;
@@ -3136,19 +3189,15 @@
                     scene.add(fill);
                     ceilingLights.push({ kind: sk, light: fill, mesh: null, baseIntensity: fillI, baseEmissive: 0, onColor: 0xfff8e0 });
                     // HemisphereLight — глобальный, не трекаем в группу полосы
-                    // шары на углах — плавная стыковка сегментов
-                    for (let i = 0; i < ptsM.length; i++) {
-                        const j = new THREE.Mesh(new THREE.SphereGeometry(r * 1.05, 10, 10), stripMat);
-                        j.position.set(ptsM[i].x, roomH - 0.04, ptsM[i].z);
-                        scene.add(j);
-                        ceilingLights.push({
-                            kind: sk, light: null, mesh: j,
-                            baseIntensity: 0,
-                            baseEmissive: stripMat.emissiveIntensity,
-                            onColor: isTrack ? 0x333333 : 0xfff2aa,
-                            offColor: isTrack ? 0x9a9a9a : 0xb8b8b8
-                        });
-                        _track(j);
+                    // У световой полосы — мягкие сферические стыки; у трека стыки уже выполнены профильными коннекторами.
+                    if (!isTrack) {
+                        for (let i = 0; i < ptsM.length; i++) {
+                            const j = new THREE.Mesh(new THREE.SphereGeometry(r * 1.05, 10, 10), stripMat);
+                            j.position.set(ptsM[i].x, roomH - 0.04, ptsM[i].z);
+                            scene.add(j);
+                            ceilingLights.push({ kind: sk, light: null, mesh: j, baseIntensity: 0, baseEmissive: stripMat.emissiveIntensity, onColor: 0xfff2aa, offColor: 0xb8b8b8 });
+                            _track(j);
+                        }
                     }
                     // цилиндры сегментов уже в сцене — подтянем по позиции
                     scene.children.forEach(function (obj) {
