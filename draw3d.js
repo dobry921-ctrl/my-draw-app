@@ -3129,7 +3129,11 @@
                             joint.position.set(p.x, roomH - 0.007, p.z);
                             scene.add(joint); _track(joint);
                         }
-                        for (let dist = Math.min(0.45, totalLen * 0.35); dist < totalLen - 0.18; dist += 0.9) {
+                        const moduleType = ['spot', 'linear', 'pendant'].includes(f.track_module_type) ? f.track_module_type : 'spot';
+                        const moduleSpacing = Math.max(0.45, Math.min(2.0, (Number(f.track_spacing_cm) || 90) / 100));
+                        const moduleStart = Math.min(moduleSpacing / 2, totalLen / 2);
+                        let moduleIndex = 0;
+                        for (let dist = moduleStart; dist < totalLen - 0.10 && moduleIndex < 32; dist += moduleSpacing, moduleIndex++) {
                             let acc = 0, px = ptsM[0].x, pz = ptsM[0].z, angle = 0;
                             for (let s = 0; s < segs.length; s++) {
                                 if (acc + segs[s].len >= dist) {
@@ -3147,13 +3151,34 @@
                             const adapter = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.008, 0.036), trackModuleMat);
                             adapter.position.y = -0.005;
                             module.add(adapter);
-                            const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.042, 0.10, 18), trackModuleMat);
-                            housing.position.y = -0.064;
-                            module.add(housing);
-                            const lens = new THREE.Mesh(new THREE.CircleGeometry(0.029, 20), trackLensMat);
+                            let lens;
+                            if (moduleType === 'linear') {
+                                const linearBody = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.025, 0.034), trackModuleMat);
+                                linearBody.position.y = -0.025;
+                                module.add(linearBody);
+                                lens = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.004, 0.022), trackLensMat);
+                                lens.position.set(0, -0.040, 0);
+                            } else {
+                                const isPendant = moduleType === 'pendant';
+                                const drop = isPendant ? 0.24 : 0.064;
+                                const housing = new THREE.Mesh(
+                                    new THREE.CylinderGeometry(isPendant ? 0.048 : 0.034, isPendant ? 0.055 : 0.042, isPendant ? 0.13 : 0.10, 18),
+                                    trackModuleMat
+                                );
+                                housing.position.y = -(drop + (isPendant ? 0.065 : 0));
+                                module.add(housing);
+                                if (isPendant) {
+                                    const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.002, 0.20, 6), trackContactMat);
+                                    cable.position.y = -0.105;
+                                    module.add(cable);
+                                }
+                                lens = new THREE.Mesh(new THREE.CircleGeometry(isPendant ? 0.038 : 0.029, 20), trackLensMat);
+                                lens.position.y = -(drop + (isPendant ? 0.135 : 0.115));
+                            }
                             lens.rotation.x = Math.PI / 2;
-                            lens.position.y = -0.115;
                             module.add(lens);
+                            module.userData.trackModuleType = moduleType;
+                            module.userData.trackModuleIndex = moduleIndex;
                             scene.add(module); _track(module);
                             ceilingLights.push({ kind: 'track', light: null, mesh: lens, baseIntensity: 0, baseEmissive: 1.35, onColor: 0xfff0c8, offColor: 0x77736b });
                         }
