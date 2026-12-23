@@ -778,7 +778,7 @@
 
             // Свет
             fixtures.forEach(f => {
-                if (f.type === 'strip' && f.points && f.points.length >= 2) {
+                if ((f.type === 'strip' || f.type === 'track') && f.points && f.points.length >= 2) {
                     const mat = (f.material || '').toString();
                     const isTrack = /трек|track/i.test(mat);
                     ctx.beginPath();
