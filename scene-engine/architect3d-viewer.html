@@ -151,7 +151,8 @@ function addCeilingFixtures(fixtures){
     if(!f||!f.type)return;
     if((f.type==='strip'||f.type==='track')&&Array.isArray(f.points)&&f.points.length>=2){
       const curve=new THREE.CatmullRomCurve3(f.points.map(p=>new THREE.Vector3(Number(p.x),y,Number(p.y))));
-      const pathMaterial=f.type==='track'?metal:ledMat.clone();\n      const mesh=new THREE.Mesh(new THREE.TubeGeometry(curve,Math.max(16,f.points.length*10),f.type==='track'?1.2:.75,8,false),pathMaterial);
+      const pathMaterial=f.type==='track'?metal:ledMat.clone();
+      const mesh=new THREE.Mesh(new THREE.TubeGeometry(curve,Math.max(16,f.points.length*10),f.type==='track'?1.2:.75,8,false),pathMaterial);
       mesh.userData.dmLight=true;fixtureGroup.add(mesh);return;
     }
     if(f.type==='cornice'&&typeof f.edge_index==='number'){
@@ -340,7 +341,8 @@ async function boot(payload){
 }
 window.addEventListener('message',ev=>{
   if(ev.origin!==origin||ev.source!==parent||!ev.data||ev.data.type!=='DOBRY_MASTER_PLAN')return;
-  if(bootStarted)return;bootStarted=true;\n  try{boot(ev.data.payload||{}).catch(err=>{console.error(err);$('loading').classList.add('error');$('loading').textContent='Не удалось построить 3D-сцену: '+(err.message||err);send('DOBRY_MASTER_PLAN_ERROR',{message:err.message||String(err)});});}
+  if(bootStarted)return;bootStarted=true;
+  try{boot(ev.data.payload||{}).catch(err=>{console.error(err);$('loading').classList.add('error');$('loading').textContent='Не удалось построить 3D-сцену: '+(err.message||err);send('DOBRY_MASTER_PLAN_ERROR',{message:err.message||String(err)});});}
   catch(err){$('loading').classList.add('error');$('loading').textContent='Ошибка 3D-сцены: '+(err.message||err);send('DOBRY_MASTER_PLAN_ERROR',{message:err.message||String(err)});}
 });
 window.addEventListener('error',e=>{if(!$('loading').classList.contains('error')){$('loading').classList.add('error');$('loading').textContent='Ошибка загрузки 3D-движка: '+(e.message||'неизвестная ошибка');send('DOBRY_MASTER_PLAN_ERROR',{message:e.message||'Ошибка загрузки 3D-движка'});}});
