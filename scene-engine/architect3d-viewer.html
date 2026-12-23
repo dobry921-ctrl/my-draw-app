@@ -128,15 +128,17 @@ function makeDocument(payload){
   const cx=(minX+maxX)/2,cz=(minZ+maxZ)/2,w=maxX-minX,d=maxZ-minZ;
   const items=[];
   if(w>285&&d>245){
-    const add=(name,type,url,x,z,rotation=0,scale=1,extra={})=>items.push({
+    const add=(name,type,url,x,z,rotation=0,scale=300,y=0,extra={})=>items.push({
       id:'dm-item-'+items.length,item_name:name,item_type:type,format:'gltf',model_url:url,
-      xpos:x,ypos:0,zpos:z,rotation,scale_x:scale,scale_y:scale,scale_z:scale,fixed:true,...extra
+      xpos:x,ypos:y,zpos:z,rotation,scale_x:scale,scale_y:scale,scale_z:scale,fixed:true,...extra
     });
-    add('Sofa - Grey',1,'models/js-glb/cb-rochelle-gray_baked.glb',cx,minZ+65,0,1);
-    add('Blue Rug',8,'models/js-glb/cb-blue-block-60x96.glb',cx,minZ+165,0,1);
-    add('Coffee Table - Wood',1,'models/js-glb/ik-stockholmcoffee-brown.glb',cx,minZ+175,0,1);
-    add('Floor Lamp',1,'models/js-glb/ore-3legged-white_baked.glb',minX+45,minZ+55,0,1,{lamp:{brightness:1100,at:.82}});
-    add('Plantsmall2',1,'models/gltf/plantSmall2.glb',maxX-55,maxZ-55,0,200);
+    // The converted legacy models use the 300 cm import scale recorded by
+    // Architect3D's save-format contract. Kenney GLTF assets use 200.
+    add('Sofa - Grey',1,'models/js-glb/cb-rochelle-gray_baked.glb',cx,minZ+65,0,300,46);
+    add('Blue Rug',1,'models/js-glb/cb-blue-block-60x96.glb',cx,minZ+165,0,300,1);
+    add('Coffee Table - Wood',1,'models/js-glb/ik-stockholmcoffee-brown.glb',cx,minZ+175,0,300,23);
+    add('Floor Lamp',1,'models/js-glb/ore-3legged-white_baked.glb',minX+45,minZ+55,0,300,86,{lamp:{brightness:1100,at:.82}});
+    add('Plantsmall2',1,'models/gltf/plantSmall2.glb',maxX-55,maxZ-55,0,200,65);
   }
   return{floorplan,items};
 }
