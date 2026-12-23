@@ -5812,7 +5812,7 @@ function getCurrentCeilingPayload() {
                         ctx.fillText(f.label || 'L', sp.x + 12, sp.y - 4);
                     } else if ((f.type === 'strip' || f.type === 'track') && f.points && f.points.length >= 2) {
                         const mat = (f.material || f.name || 'Световая полоса').toString();
-                        const isTrack = /трек|track/i.test(mat);
+                        const isTrack = f.type === 'track' || /трек|track/i.test(mat);
                         ctx.beginPath();
                         const p0 = toScreen(f.points[0].x, f.points[0].y);
                         ctx.moveTo(p0.x, p0.y);
