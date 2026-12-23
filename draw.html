@@ -3944,6 +3944,53 @@
             showToast(`${selectedStripMaterial || 'Полоса'} P${n}: ${len.toFixed(1)} см`, 2500);
         }
 
+        function ensureTrackModules(f) {
+            if (!Array.isArray(f.track_modules)) {
+                const spacing = Math.max(45, Math.min(200, Number(f.track_spacing_cm) || 90));
+                const length = Math.max(0, Number(f.length_cm) || 0);
+                const count = Math.max(1, Math.min(24, Math.floor(length / spacing)));
+                f.track_modules = Array.from({ length: count }, (_, i) => ({
+                    id: i + 1,
+                    type: ['spot', 'linear', 'pendant'].includes(f.track_module_type) ? f.track_module_type : 'spot',
+                    position: (i + 1) / (count + 1)
+                }));
+            }
+            f.track_modules = f.track_modules.slice(0, 24);
+            f.track_modules.forEach((m, i) => {
+                if (!m || typeof m !== 'object') f.track_modules[i] = { id: i + 1, type: 'spot', position: (i + 1) / (f.track_modules.length + 1) };
+                else {
+                    m.id = i + 1;
+                    if (!['spot', 'linear', 'pendant'].includes(m.type)) m.type = 'spot';
+                    if (!Number.isFinite(Number(m.position))) m.position = (i + 1) / (f.track_modules.length + 1);
+                }
+            });
+            return f.track_modules;
+        }
+
+        function changeTrackModuleCount(fixtureIdx, delta) {
+            const f = fixtures[fixtureIdx];
+            if (!f || !(f.type === 'strip' || f.type === 'track') || !/трек|track/i.test(f.material || '')) return;
+            pushLightingUndo(snapshotFixtures());
+            const modules = ensureTrackModules(f);
+            const nextCount = Math.max(1, Math.min(24, modules.length + delta));
+            if (nextCount > modules.length) modules.push({ id: nextCount, type: f.track_module_type || 'spot', position: nextCount / (nextCount + 1) });
+            else modules.pop();
+            modules.forEach((m, i) => { m.id = i + 1; m.position = (i + 1) / (modules.length + 1); });
+            updateFixtureList();
+            draw();
+        }
+
+        function setTrackModuleType(fixtureIdx, moduleIdx, type) {
+            const f = fixtures[fixtureIdx];
+            if (!f || !['spot', 'linear', 'pendant'].includes(type)) return;
+            pushLightingUndo(snapshotFixtures());
+            const modules = ensureTrackModules(f);
+            if (!modules[moduleIdx]) return;
+            modules[moduleIdx].type = type;
+            updateFixtureList();
+            draw();
+        }
+
         function updateFixtureList() {
             const box = document.getElementById('fixture-list');
             if (!box) return;
@@ -3961,7 +4008,14 @@
                 if (f.type === 'light_point') t = `✦ Светильник ${f.label}`;
                 if (f.type === 'cornice') t = `🪟 ${f.name || f.label} ${f.length_cm ? (f.length_cm + 'см') : ''}${f.with_backlight ? ' 💡' : ''} шторы`;
                 if (f.type === 'chandelier') t = `💡 Люстра ${f.label}`;
-                if ((f.type === 'strip' || f.type === 'track')) t = `💡 ${f.material || 'Полоса'} ${f.label}: ${f.length_cm || '?'} см`;
+                if ((f.type === 'strip' || f.type === 'track')) {
+                    t = `💡 ${f.material || 'Полоса'} ${f.label}: ${f.length_cm || '?'} см`;
+                    if (/трек|track/i.test(f.material || '')) {
+                        const modules = ensureTrackModules(f);
+                        const moduleRows = modules.map((m, mi) => `<label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#566174;margin:3px 0 3px 12px;">Модуль ${mi + 1}<select onchange="setTrackModuleType(${idx},${mi},this.value)" style="flex:1;min-width:0;padding:3px;border:1px solid #ccd4df;border-radius:4px;font-size:10px;"><option value="spot" ${m.type === 'spot' ? 'selected' : ''}>Спот</option><option value="linear" ${m.type === 'linear' ? 'selected' : ''}>Линейный</option><option value="pendant" ${m.type === 'pendant' ? 'selected' : ''}>Подвес</option></select></label>`).join('');
+                        t += `<div style="margin-top:4px;"><div style="display:flex;align-items:center;gap:5px;margin-left:12px;"><button type="button" onclick="changeTrackModuleCount(${idx},-1)" style="padding:2px 8px;">−</button><span style="font-size:10px;color:#566174;">Модулей: ${modules.length}</span><button type="button" onclick="changeTrackModuleCount(${idx},1)" style="padding:2px 8px;">+</button></div>${moduleRows}</div>`;
+                    }
+                }
                 if (outside) t += ' ⚠ вне контура';
                 lines.push(`<div class="fixture-row"><span>${t}</span><button type="button" onclick="removeFixture(${idx})">✕</button></div>`);
             });
