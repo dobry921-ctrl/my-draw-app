@@ -561,6 +561,16 @@
             <div id="track-system-hint" style="display:none;font-size:11px;line-height:1.35;color:#596579;margin:-1px 0 6px 2px;">
                 Магнитный профиль 48 В: алюминиевая шина, контактный паз и съёмные LED-споты. Трасса строится по точкам.
             </div>
+            <div id="track-module-options" style="display:none;gap:6px;align-items:center;margin:3px 0 7px;">
+                <label style="font-size:11px;color:#596579;flex:1;">Модуль</label>
+                <select id="track-module-type" style="flex:1.2;min-width:0;padding:5px;border:1px solid #ccd4df;border-radius:5px;font-size:11px;">
+                    <option value="spot">Поворотный спот</option>
+                    <option value="linear">Линейный</option>
+                    <option value="pendant">Подвесной</option>
+                </select>
+                <label style="font-size:11px;color:#596579;">Шаг, см</label>
+                <input id="track-module-spacing" type="number" min="45" max="200" step="5" value="90" style="width:54px;padding:5px;border:1px solid #ccd4df;border-radius:5px;font-size:11px;">
+            </div>
             <!-- Точная форма полосы: без свободной руки — точные 90° и одинаковый отступ -->
             <div id="strip-precise-row" style="display:none;margin-top:2px;margin-bottom:6px;padding:8px;background:#f4f7fb;border:1px solid #dde5ee;border-radius:8px;">
                 <div style="display:flex;gap:4px;margin-bottom:6px;">
@@ -730,6 +740,8 @@
         let selectedLightingName = 'Спот (установка)';
         let selectedChandelierName = 'Люстра (установка)';
         let selectedStripMaterial = 'Световая полоса';
+        let selectedTrackModuleType = 'spot';
+        let selectedTrackModuleSpacing = 90;
         let selectedProfileName = 'Стандартный';
         let spotKind = 'spot'; // 'spot' | 'light_point'
         let pointPlaceMode = 'free'; // 'free' | 'even'
@@ -3061,7 +3073,9 @@
                 wall_offsets: offsets,
                 x: pts[0].x,
                 y: pts[0].y,
-                material: selectedStripMaterial || 'Световая полоса'
+                material: selectedStripMaterial || 'Световая полоса',
+                track_module_type: /трек|track/i.test(selectedStripMaterial || '') ? (document.getElementById('track-module-type')?.value || selectedTrackModuleType || 'spot') : undefined,
+                track_spacing_cm: /трек|track/i.test(selectedStripMaterial || '') ? Math.max(45, Math.min(200, Number(document.getElementById('track-module-spacing')?.value) || selectedTrackModuleSpacing || 90)) : undefined
             });
             stripPreciseAnchor = null;
             const hint = document.getElementById('sp-anchor-hint');
@@ -3677,7 +3691,14 @@
             const sel = document.getElementById('strip-material-select');
             if (sel && sel.value) selectedStripMaterial = sel.value;
             const hint = document.getElementById('track-system-hint');
-            if (hint) hint.style.display = (sel && /трек|track/i.test(sel.value)) ? 'block' : 'none';
+            const isTrack = !!(sel && /трек|track/i.test(sel.value));
+            if (hint) hint.style.display = isTrack ? 'block' : 'none';
+            const options = document.getElementById('track-module-options');
+            if (options) options.style.display = isTrack ? 'flex' : 'none';
+            const typeInput = document.getElementById('track-module-type');
+            const spacingInput = document.getElementById('track-module-spacing');
+            if (typeInput) selectedTrackModuleType = typeInput.value || 'spot';
+            if (spacingInput) selectedTrackModuleSpacing = Math.max(45, Math.min(200, Number(spacingInput.value) || 90));
             draw();
         }
 
