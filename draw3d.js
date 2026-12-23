@@ -780,7 +780,7 @@
             fixtures.forEach(f => {
                 if ((f.type === 'strip' || f.type === 'track') && f.points && f.points.length >= 2) {
                     const mat = (f.material || '').toString();
-                    const isTrack = /трек|track/i.test(mat);
+                    const isTrack = f.type === 'track' || /трек|track/i.test(mat);
                     ctx.beginPath();
                     f.points.forEach((p, i) => {
                         const s = toS(p.x, p.y);
@@ -3065,7 +3065,7 @@
                 }
 
                 if ((t === 'strip' || t === 'track') && f.points && f.points.length >= 2) {
-                    const isTrack = /трек|track/i.test((f.material || '').toString());
+                    const isTrack = t === 'track' || /трек|track/i.test((f.material || '').toString());
                     const sk = isTrack ? 'track' : 'strip';
                     const r = isTrack ? 0.022 : 0.016;
                     const stripMat = new THREE.MeshLambertMaterial({
