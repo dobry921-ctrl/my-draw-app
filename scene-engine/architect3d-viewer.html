@@ -74,7 +74,7 @@ import {EVENT_ITEM_LOADED} from 'https://cdn.jsdelivr.net/gh/amitukind/architect
 
 const SOURCE='https://cdn.jsdelivr.net/gh/amitukind/architect3d@52d9a6f7c8a13e6372efb4aadb181ffc6a066091/public/';
 const $=id=>document.getElementById(id);
-let blueprint=null,fixtureGroup=null,walk=false,mobile=false,lightsEnabled=true;
+let blueprint=null,fixtureGroup=null,walk=false,mobile=false,lightsEnabled=true,bootStarted=false;
 let polygon=[],roomHeight=270,heldKeys=new Set(),lastLook=null;
 const origin=location.origin;
 function send(type,extra={}){try{parent.postMessage({type,...extra},origin)}catch(e){}}
@@ -82,13 +82,24 @@ function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
 function pointInside(x,z,poly){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(((a.y>z)!==(b.y>z))&&(x<(b.x-a.x)*(z-a.y)/(b.y-a.y)+a.x))inside=!inside;}return inside}
 function distanceToSegment(x,z,a,b){const dx=b.x-a.x,dz=b.y-a.y,t=clamp(((x-a.x)*dx+(z-a.y)*dz)/(dx*dx+dz*dz||1),0,1);return Math.hypot(x-a.x-t*dx,z-a.y-t*dz)}
 function safePoint(poly){
-  let sx=0,sz=0;poly.forEach(p=>{sx+=p.x;sz+=p.y});const c={x:sx/poly.length,y:sz/poly.length};
-  if(pointInside(c.x,c.y,poly)&&poly.every((p,i)=>distanceToSegment(c.x,c.y,p,poly[(i+1)%poly.length])>35))return c;
-  const xs=poly.map(p=>p.x),zs=poly.map(p=>p.y),minX=Math.min(...xs),maxX=Math.max(...xs),minZ=Math.min(...zs),maxZ=Math.max(...zs);
-  for(let step=0;step<12;step++)for(let z=minZ+(maxZ-minZ)*step/12;z<maxZ;z+=(maxZ-minZ)/12||1)for(let x=minX+(maxX-minX)*step/12;x<maxX;x+=(maxX-minX)/12||1){
-    if(pointInside(x,z,poly)&&poly.every((p,i)=>distanceToSegment(x,z,p,poly[(i+1)%poly.length])>35))return{x,y:z};
+  let sx=0,sz=0;poly.forEach(p=>{sx+=p.x;sz+=p.y});
+  const center={x:sx/poly.length,y:sz/poly.length};
+  const xs=poly.map(p=>p.x),zs=poly.map(p=>p.y);
+  const minX=Math.min(...xs),maxX=Math.max(...xs),minZ=Math.min(...zs),maxZ=Math.max(...zs);
+  let best=null,bestClearance=-1;
+  // Find the safest point, not merely the polygon centroid (which can be
+  // outside a concave room). A 24x24 scan is cheap and deterministic.
+  for(let iz=1;iz<24;iz++)for(let ix=1;ix<24;ix++){
+    const x=minX+(maxX-minX)*ix/24,z=minZ+(maxZ-minZ)*iz/24;
+    if(!pointInside(x,z,poly))continue;
+    let clearance=Infinity;
+    for(let i=0;i<poly.length;i++)clearance=Math.min(clearance,distanceToSegment(x,z,poly[i],poly[(i+1)%poly.length]));
+    if(clearance>bestClearance){bestClearance=clearance;best={x,y:z};}
   }
-  return c;
+  if(best&&bestClearance>=30)return best;
+  if(pointInside(center.x,center.y,poly))return center;
+  if(best)return best;
+  throw new Error('Не удалось найти безопасную точку входа в помещение.');
 }
 function makeDocument(payload){
   const pts=(payload.points||[]).map(p=>({x:Number(p.x),y:Number(p.y)})).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));
@@ -138,9 +149,9 @@ function addCeilingFixtures(fixtures){
   const ledMat=new THREE.MeshStandardMaterial({color:0xffe6b5,emissive:0xffc96a,emissiveIntensity:2.1,roughness:.25});
   (fixtures||[]).forEach(f=>{
     if(!f||!f.type)return;
-    if(f.type==='strip'&&Array.isArray(f.points)&&f.points.length>=2){
+    if((f.type==='strip'||f.type==='track')&&Array.isArray(f.points)&&f.points.length>=2){
       const curve=new THREE.CatmullRomCurve3(f.points.map(p=>new THREE.Vector3(Number(p.x),y,Number(p.y))));
-      const mesh=new THREE.Mesh(new THREE.TubeGeometry(curve,Math.max(16,f.points.length*10),.75,8,false),ledMat.clone());
+      const pathMaterial=f.type==='track'?metal:ledMat.clone();\n      const mesh=new THREE.Mesh(new THREE.TubeGeometry(curve,Math.max(16,f.points.length*10),f.type==='track'?1.2:.75,8,false),pathMaterial);
       mesh.userData.dmLight=true;fixtureGroup.add(mesh);return;
     }
     if(f.type==='cornice'&&typeof f.edge_index==='number'){
@@ -176,35 +187,101 @@ function installBoundaryGuard(){
     if(!inside||tooClose){p.x=before.x;p.z=before.z;this._velocity.x=0;this._velocity.z=0;}
   };
 }
+function applyWalkMode(flag){
+  const three=blueprint&&blueprint.three;
+  if(!three||!three.fpscontrols||!three.controls)return;
+  // Do not call Main.switchFPSMode(): its internal guard also checks
+  // levelViews.size and silently refuses to switch when a valid one-room
+  // embed has no registered storey view yet.
+  three.firstpersonmode=!!flag;
+  three.fpscontrols.enabled=!!flag;
+  three.controls.enabled=!flag;
+  if(three.controller)three.controller.enabled=!flag;
+  if(three.skybox&&typeof three.skybox.toggleEnvironment==='function')three.skybox.toggleEnvironment(!!flag);
+  if(three.model&&typeof three.model.switchWireframe==='function')three.model.switchWireframe(false);
+  if(three.controls.signalCameraActive)three.controls.signalCameraActive();
+  three.render(true);
+}
 function enterWalk(){
   if(!blueprint||walk)return;
-  walk=true;mobile=matchMedia('(pointer:coarse)').matches||Number(navigator.maxTouchPoints||0)>0;
-  const three=blueprint.three,spawn=safePoint(polygon);
+  const three=blueprint.three;
+  if(!three||!three.fpscontrols||!three.controls){$('hint').textContent='Контроллер прогулки ещё не готов. Перезагрузите 3D-сцену.';return;}
+  let spawn;
+  try{spawn=safePoint(polygon);}catch(err){$('hint').textContent=err.message;return;}
+  walk=true;
+  mobile=matchMedia('(pointer:coarse)').matches||Number(navigator.maxTouchPoints||0)>0;
   three.fpscontrols.teleport(spawn.x,spawn.y,0);
+  three.fpscontrols._velocity?.set(0,0,0);
   three.fpscamera.rotation.order='YXZ';
   three.fpscamera.rotation.set(0,0,0,'YXZ');
-  if(mobile){
-    three.firstpersonmode=true;three.fpscontrols.enabled=true;three.controls.enabled=false;
-    if(three.controller)three.controller.enabled=false;
-    three.skybox?.toggleEnvironment(true);
-  }else{
-    three.switchFPSMode(true);
+  applyWalkMode(true);
+  $('walk-ui').style.display='block';
+  $('joystick').style.display=mobile?'block':'none';
+  $('look-zone').style.display=mobile?'block':'none';
+  $('look-label').style.display=mobile?'block':'none';
+  $('hint').textContent=mobile
+    ?'Левый джойстик — движение · правая часть экрана — обзор'
+    :'WASD — движение · мышь — обзор · Esc — выход';
+  $('walk').disabled=true;
+  $('exit-walk').style.display='block';
+  if(!mobile){
+    try{three.fpscontrols.lock();}catch(err){$('hint').textContent='WASD — движение · зажмите левую кнопку мыши и ведите для обзора · Esc — выход';}
   }
-  $('walk-ui').style.display=mobile?'block':'none';
-  $('hint').textContent=mobile?'Левый джойстик — движение · правая часть экрана — обзор':'WASD — движение · мышь — обзор · Esc — выход';
-  $('walk').disabled=true;$('exit-walk').style.display='block';
   three.render(true);
 }
 function exitWalk(){
   if(!blueprint||!walk)return;
-  walk=false;releaseAllKeys();
-  blueprint.three.switchFPSMode(false);
-  $('walk-ui').style.display='none';$('hint').textContent='Обзор комнаты · нажмите «Прогулка», чтобы войти внутрь';
+  const three=blueprint.three;
+  walk=false;
+  releaseAllKeys();
+  if(three&&three.fpscontrols){
+    // Restore the two camera systems explicitly; this also works when the
+    // upstream switchFPSMode guard declined to run.
+    three.firstpersonmode=false;
+    three.fpscontrols.enabled=false;
+    if(three.fpscontrols.isLocked)three.fpscontrols.unlock();
+  }
+  if(three&&three.controls)three.controls.enabled=true;
+  if(three&&three.controller)three.controller.enabled=true;
+  if(three&&three.skybox&&typeof three.skybox.toggleEnvironment==='function')three.skybox.toggleEnvironment(false);
+  $('walk-ui').style.display='none';
+  $('hint').textContent='Обзор комнаты · нажмите «Прогулка», чтобы войти внутрь';
   $('walk').disabled=false;
-  blueprint.three.render(true);
+  three?.render(true);
 }
 function releaseAllKeys(){for(const code of heldKeys)document.dispatchEvent(new KeyboardEvent('keyup',{code,bubbles:true}));heldKeys.clear();}
 function setKey(code,on){if(on&&!heldKeys.has(code)){heldKeys.add(code);document.dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true}));}else if(!on&&heldKeys.has(code)){heldKeys.delete(code);document.dispatchEvent(new KeyboardEvent('keyup',{code,bubbles:true}));}}
+function setupDesktopFallback(){
+  const target=$('viewer');
+  let active=false,last=null;
+  target.addEventListener('pointerdown',e=>{
+    if(!walk||mobile||document.pointerLockElement===target||e.button!==0)return;
+    active=true;last={x:e.clientX,y:e.clientY};
+    try{target.setPointerCapture(e.pointerId);}catch(err){}
+  });
+  target.addEventListener('pointermove',e=>{
+    if(!active||!walk||mobile||document.pointerLockElement===target)return;
+    const dx=e.clientX-last.x,dy=e.clientY-last.y;last={x:e.clientX,y:e.clientY};
+    const camera=blueprint.three.fpscamera;
+    camera.rotation.order='YXZ';
+    camera.rotation.y-=dx*.004;
+    camera.rotation.x=clamp(camera.rotation.x-dy*.004,-1.35,1.35);
+    blueprint.three.render(true);
+  });
+  const stop=()=>{active=false;last=null;};
+  target.addEventListener('pointerup',stop);
+  target.addEventListener('pointercancel',stop);
+  target.addEventListener('lostpointercapture',stop);
+}
+function setupResizeObserver(){
+  const target=$('viewport');
+  const resize=()=>{if(blueprint&&blueprint.three){blueprint.three.updateWindowSize();blueprint.three.render(true);}};
+  if(typeof ResizeObserver==='function'){
+    const observer=new ResizeObserver(resize);observer.observe(target);
+    window.addEventListener('pagehide',()=>observer.disconnect(),{once:true});
+  }else window.addEventListener('resize',resize);
+  requestAnimationFrame(()=>requestAnimationFrame(resize));
+}
 function setupTouch(){
   const pad=$('joystick'),stick=$('stick'),look=$('look-zone');let padId=null,lookId=null,padCenter=null;
   const updatePad=e=>{
@@ -246,17 +323,24 @@ async function boot(payload){
   blueprint.three.centerCamera();
   if(!items.length)requestAnimationFrame(finishReady);
   setupTouch();
+  setupDesktopFallback();
+  setupResizeObserver();
   $('walk').addEventListener('click',enterWalk);
   $('exit-walk').addEventListener('click',exitWalk);
-  $('overview').addEventListener('click',exitWalk);
+  $('overview').addEventListener('click',()=>{if(walk)exitWalk();else{blueprint.three.centerCamera();blueprint.three.render(true);}});
   $('lights').disabled=false;$('lights').addEventListener('click',()=>setLights(!lightsEnabled));
-  document.addEventListener('keydown',e=>{if(e.code==='Escape'&&walk){if(mobile)exitWalk();else setTimeout(()=>{if(!document.pointerLockElement)exitWalk();},0);}});
-  document.addEventListener('pointerlockchange',()=>{if(walk&&!mobile&&!document.pointerLockElement)exitWalk();});
+  document.addEventListener('keydown',e=>{
+    if(!walk)return;
+    if(e.code==='Escape'){if(mobile||!document.pointerLockElement)exitWalk();return;}
+    if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();
+  },{passive:false});
+  document.addEventListener('pointerlockchange',()=>{if(walk&&!mobile&&document.pointerLockElement!==$('viewer'))exitWalk();});
+  document.addEventListener('pointerlockerror',()=>{if(walk&&!mobile)$('hint').textContent='Режим мыши без захвата: WASD — движение · зажмите левую кнопку мыши и ведите для обзора · Esc — выход';});
   if(items.length) setTimeout(()=>{if(!settled)finishReady();},18000);
 }
 window.addEventListener('message',ev=>{
   if(ev.origin!==origin||ev.source!==parent||!ev.data||ev.data.type!=='DOBRY_MASTER_PLAN')return;
-  try{boot(ev.data.payload||{}).catch(err=>{console.error(err);$('loading').classList.add('error');$('loading').textContent='Не удалось построить 3D-сцену: '+(err.message||err);send('DOBRY_MASTER_PLAN_ERROR',{message:err.message||String(err)});});}
+  if(bootStarted)return;bootStarted=true;\n  try{boot(ev.data.payload||{}).catch(err=>{console.error(err);$('loading').classList.add('error');$('loading').textContent='Не удалось построить 3D-сцену: '+(err.message||err);send('DOBRY_MASTER_PLAN_ERROR',{message:err.message||String(err)});});}
   catch(err){$('loading').classList.add('error');$('loading').textContent='Ошибка 3D-сцены: '+(err.message||err);send('DOBRY_MASTER_PLAN_ERROR',{message:err.message||String(err)});}
 });
 window.addEventListener('error',e=>{if(!$('loading').classList.contains('error')){$('loading').classList.add('error');$('loading').textContent='Ошибка загрузки 3D-движка: '+(e.message||'неизвестная ошибка');send('DOBRY_MASTER_PLAN_ERROR',{message:e.message||'Ошибка загрузки 3D-движка'});}});
