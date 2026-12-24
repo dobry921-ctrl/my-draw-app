@@ -3215,7 +3215,7 @@
                                     const dirZ = -Math.sin(aimRad) * Math.sin(angle);
                                     trackSpotLight.target.position.set(
                                         px + dirX * 5.0,
-                                        Math.max(0.05, lightY - Math.cos(aimRad) * 5.0),
+                                        lightY - Math.cos(aimRad) * 5.0,
                                         pz + dirZ * 5.0
                                     );
                                     trackSpotLight.target.updateMatrixWorld(true);
