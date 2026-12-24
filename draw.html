@@ -1457,6 +1457,18 @@
             for (const seg of segs) { if (remain <= seg.len) { const t=remain/seg.len; return {x:seg.a.x+(seg.b.x-seg.a.x)*t,y:seg.a.y+(seg.b.y-seg.a.y)*t}; } remain-=seg.len; }
             return {x:segs[segs.length-1].b.x,y:segs[segs.length-1].b.y};
         }
+        function trackDirectionAtFraction(f, fraction) {
+            if (!f || !Array.isArray(f.points) || f.points.length < 2) return { x: 1, y: 0 };
+            const segs = []; let total = 0;
+            for (let i = 0; i < f.points.length - 1; i++) {
+                const a = f.points[i], b = f.points[i + 1], len = Math.hypot(b.x-a.x,b.y-a.y);
+                if (len > 0.001) { segs.push({ dx: (b.x-a.x)/len, dy: (b.y-a.y)/len, len }); total += len; }
+            }
+            if (!total) return { x: 1, y: 0 };
+            let remain = Math.max(0,Math.min(1,Number(fraction)||0))*total;
+            for (const seg of segs) { if (remain <= seg.len) return { x: seg.dx, y: seg.dy }; remain -= seg.len; }
+            const last = segs[segs.length-1]; return { x: last.dx, y: last.dy };
+        }
         function projectPointToTrack(f, p) {
             if (!f || !Array.isArray(f.points) || f.points.length < 2) return null;
             const lengths=[]; let total=0;
@@ -1469,27 +1481,42 @@
 
         function hitTestFixture(worldPos) {
             const hitR = 18 / Math.max(camera.zoom, 0.01);
-            // с конца списка — верхние объекты
+            const moduleHitR = 24 / Math.max(camera.zoom, 0.01);
+            // Выбираем ближайший магнитный модуль среди всех треков, а не первый/последний в массиве.
+            let bestModule = null, bestModuleD = Infinity;
+            for (let i = 0; i < fixtures.length; i++) {
+                const f = fixtures[i];
+                if (!f || !((f.type === 'strip' || f.type === 'track') && f.points && f.points.length >= 2)) continue;
+                if (f.type !== 'track' && !/трек|track/i.test(f.material || '')) continue;
+                if (!Array.isArray(f.track_modules)) continue;
+                for (let mi = 0; mi < f.track_modules.length; mi++) {
+                    const mp = trackPointAtFraction(f, f.track_modules[mi].position);
+                    if (!mp) continue;
+                    const d = Math.hypot(worldPos.x - mp.x, worldPos.y - mp.y);
+                    if (d < bestModuleD) { bestModuleD = d; bestModule = { idx: i, mode: 'trackModule', moduleIdx: mi }; }
+                }
+            }
+            if (bestModule && bestModuleD <= moduleHitR) return bestModule;
+
+            // Ближайшая точка выигрывает: соседние споты можно двигать независимо.
+            let bestPoint = null, bestPointD = Infinity;
+            for (let i = 0; i < fixtures.length; i++) {
+                const f = fixtures[i];
+                if (!f || (f.type !== 'spot' && f.type !== 'chandelier' && f.type !== 'light_point')) continue;
+                if (f.x == null || f.y == null) continue;
+                const d = Math.hypot(worldPos.x - f.x, worldPos.y - f.y);
+                if (d < bestPointD) { bestPointD = d; bestPoint = { idx: i, mode: 'point' }; }
+            }
+            if (bestPoint && bestPointD <= hitR) return bestPoint;
+
             for (let i = fixtures.length - 1; i >= 0; i--) {
                 const f = fixtures[i];
                 if ((f.type === 'strip' || f.type === 'track') && f.points && f.points.length >= 2) {
-                    if (/трек|track/i.test(f.material || '') && Array.isArray(f.track_modules)) {
-                        for (let mi=f.track_modules.length-1;mi>=0;mi--) { const mp=trackPointAtFraction(f,f.track_modules[mi].position); if(mp && Math.hypot(worldPos.x-mp.x,worldPos.y-mp.y)<13/Math.max(camera.zoom,0.01)) return {idx:i,mode:'trackModule',moduleIdx:mi}; }
-                    }
                     for (let k = 0; k < f.points.length - 1; k++) {
-                        if (distPointToSegment(worldPos, f.points[k], f.points[k + 1]) < hitR) {
-                            return { idx: i, mode: 'strip' };
-                        }
+                        if (distPointToSegment(worldPos, f.points[k], f.points[k + 1]) < hitR) return { idx: i, mode: 'strip' };
                     }
-                    // концы
                     for (let k = 0; k < f.points.length; k++) {
-                        if (Math.hypot(worldPos.x - f.points[k].x, worldPos.y - f.points[k].y) < hitR) {
-                            return { idx: i, mode: 'strip' };
-                        }
-                    }
-                } else if (f.type === 'spot' || f.type === 'chandelier' || f.type === 'light_point') {
-                    if (Math.hypot(worldPos.x - f.x, worldPos.y - f.y) < hitR) {
-                        return { idx: i, mode: 'point' };
+                        if (Math.hypot(worldPos.x - f.points[k].x, worldPos.y - f.points[k].y) < hitR) return { idx: i, mode: 'strip' };
                     }
                 }
             }
@@ -1572,7 +1599,7 @@
             if (dragFixture.mode === 'trackModule') {
                 const modules=ensureTrackModules(f), module=modules[dragFixture.moduleIdx], projected=projectPointToTrack(f,worldPos);
                 if(!module||!projected)return;
-                module.position=Math.max(0.02,Math.min(0.98,projected.position));
+                module.position=Math.max(0.005,Math.min(0.995,projected.position));
                 const mp=trackPointAtFraction(f,module.position);
                 dragLiveLabel=mp?{wx:mp.x,wy:mp.y,text:'Модуль '+(dragFixture.moduleIdx+1)+' · '+Math.round(module.position*100)+'% длины трека'}:null;
                 return;
@@ -4028,6 +4055,17 @@
             draw();
         }
 
+        function setTrackModulePosition(fixtureIdx, moduleIdx, value) {
+            const f = fixtures[fixtureIdx];
+            if (!f) return;
+            const modules = ensureTrackModules(f), module = modules[moduleIdx];
+            if (!module) return;
+            pushLightingUndo(snapshotFixtures());
+            module.position = Math.max(0.005, Math.min(0.995, (Number(value) || 50) / 100));
+            updateFixtureList();
+            draw();
+        }
+
         function setTrackModuleAim(fixtureIdx, moduleIdx, value) {
             const f = fixtures[fixtureIdx];
             if (!f) return;
@@ -4058,7 +4096,7 @@
                     t = `💡 ${f.material || 'Полоса'} ${f.label}: ${f.length_cm || '?'} см`;
                     if (/трек|track/i.test(f.material || '')) {
                         const modules = ensureTrackModules(f);
-                        const moduleRows = modules.map((m, mi) => `<div style="margin:3px 0 5px 12px;"><label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#566174;">Модуль ${mi + 1}<select onchange="setTrackModuleType(${idx},${mi},this.value)" style="flex:1;min-width:0;padding:3px;border:1px solid #ccd4df;border-radius:4px;font-size:10px;"><option value="spot" ${m.type === 'spot' ? 'selected' : ''}>Спот</option><option value="linear" ${m.type === 'linear' ? 'selected' : ''}>Линейный</option><option value="pendant" ${m.type === 'pendant' ? 'selected' : ''}>Подвес</option></select></label>${m.type === 'spot' ? `<label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#566174;">Направление <input type="range" min="-45" max="45" step="5" value="${Number(m.aim) || 0}" oninput="setTrackModuleAim(${idx},${mi},this.value)" style="flex:1;min-width:0;"><span style="width:32px;text-align:right;">${Number(m.aim) || 0}°</span></label>` : ''}</div>`).join('');
+                        const moduleRows = modules.map((m, mi) => `<div style="margin:3px 0 7px 12px;padding:4px 5px;border-left:2px solid #d5dde7;"><label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#566174;">Модуль ${mi + 1}<select onchange="setTrackModuleType(${idx},${mi},this.value)" style="flex:1;min-width:0;padding:3px;border:1px solid #ccd4df;border-radius:4px;font-size:10px;"><option value="spot" ${m.type === 'spot' ? 'selected' : ''}>Спот</option><option value="linear" ${m.type === 'linear' ? 'selected' : ''}>Линейный</option><option value="pendant" ${m.type === 'pendant' ? 'selected' : ''}>Подвес</option></select></label><label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#566174;">Положение <input type="range" min="1" max="99" step="1" value="${Math.round((Number(m.position) || 0.5) * 100)}" onchange="setTrackModulePosition(${idx},${mi},this.value)" style="flex:1;min-width:0;"><span style="width:34px;text-align:right;">${Math.round((Number(m.position) || 0.5) * 100)}%</span></label>${m.type === 'spot' ? `<label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#566174;">Наклон <input type="range" min="-45" max="45" step="5" value="${Number(m.aim) || 0}" oninput="setTrackModuleAim(${idx},${mi},this.value)" style="flex:1;min-width:0;"><span style="width:32px;text-align:right;">${Number(m.aim) || 0}°</span></label>` : ''}</div>`).join('');
                         t += `<div style="margin-top:4px;"><div style="display:flex;align-items:center;gap:5px;margin-left:12px;"><button type="button" onclick="changeTrackModuleCount(${idx},-1)" style="padding:2px 8px;">−</button><span style="font-size:10px;color:#566174;">Модулей: ${modules.length}</span><button type="button" onclick="changeTrackModuleCount(${idx},1)" style="padding:2px 8px;">+</button></div>${moduleRows}</div>`;
                     }
                 }
@@ -5947,7 +5985,27 @@ function getCurrentCeilingPayload() {
                         ctx.stroke();
                         if (isTrack) {
                             ctx.strokeStyle = '#aeb5bd'; ctx.lineWidth = 2; ctx.stroke();
-                            ensureTrackModules(f).forEach((module,moduleIdx)=>{const mp=trackPointAtFraction(f,module.position);if(!mp)return;const spm=toScreen(mp.x,mp.y);ctx.save();ctx.beginPath();ctx.arc(spm.x,spm.y,8,0,Math.PI*2);ctx.fillStyle=module.type==='linear'?'#f5d76e':(module.type==='pendant'?'#8fd3ff':'#fff');ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=selectedFixtureIdx===fixtures.indexOf(f)?'#1683e8':'#252a31';ctx.stroke();ctx.fillStyle='#20252b';ctx.font='bold 8px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(module.type==='linear'?'L':(module.type==='pendant'?'P':'S'),spm.x,spm.y);ctx.restore();});
+                            ensureTrackModules(f).forEach((module,moduleIdx)=>{
+                                const mp=trackPointAtFraction(f,module.position); if(!mp)return;
+                                const spm=toScreen(mp.x,mp.y), dir=trackDirectionAtFraction(f,module.position);
+                                const rot=Math.atan2(dir.y,dir.x), selected=selectedFixtureIdx===fixtures.indexOf(f);
+                                ctx.save(); ctx.translate(spm.x,spm.y); ctx.rotate(rot);
+                                if(module.type==='linear') {
+                                    ctx.fillStyle='rgba(20,25,31,.96)'; ctx.strokeStyle=selected?'#1683e8':'#111820'; ctx.lineWidth=2;
+                                    ctx.beginPath(); ctx.rect(-17,-5,34,10); ctx.fill(); ctx.stroke();
+                                    ctx.fillStyle='#fff0b8'; ctx.fillRect(-13,-2.1,26,4.2);
+                                    ctx.strokeStyle='rgba(255,255,255,.85)'; ctx.lineWidth=0.8; ctx.strokeRect(-13,-2.1,26,4.2);
+                                } else if(module.type==='pendant') {
+                                    ctx.fillStyle='#8fd3ff'; ctx.strokeStyle=selected?'#1683e8':'#263746'; ctx.lineWidth=2;
+                                    ctx.beginPath(); ctx.arc(0,0,7,0,Math.PI*2); ctx.fill(); ctx.stroke();
+                                    ctx.strokeStyle='#263746'; ctx.beginPath(); ctx.moveTo(0,-6); ctx.lineTo(0,-12); ctx.stroke();
+                                } else {
+                                    ctx.fillStyle='#fff'; ctx.strokeStyle=selected?'#1683e8':'#252a31'; ctx.lineWidth=2;
+                                    ctx.beginPath(); ctx.arc(0,0,7,0,Math.PI*2); ctx.fill(); ctx.stroke();
+                                    ctx.fillStyle='#20252b'; ctx.font='bold 8px Arial'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('S',0,0);
+                                }
+                                ctx.restore();
+                            });
                             for (let k = 0; k < f.points.length - 1; k++) {
                                 const a = toScreen(f.points[k].x, f.points[k].y), b = toScreen(f.points[k + 1].x, f.points[k + 1].y);
                                 const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
