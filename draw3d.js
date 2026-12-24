@@ -3178,7 +3178,7 @@
                                 });
                                 const diffuserMat = new THREE.MeshStandardMaterial({ color: 0xfff0cf, emissive: 0xffd98a, emissiveIntensity: 1.75, roughness: 0.82, metalness: 0.0 });
                                 lens = new THREE.Mesh(new THREE.BoxGeometry(0.294, 0.0015, 0.024), diffuserMat);
-                                lens.position.set(0, -0.0008, 0); module.add(lens);
+                                lens.position.set(0, 0.00225, 0); module.add(lens);
                                 moduleBaseEmissive = 1.75;
                             } else if (moduleType === 'corner') {
                                 const cornerBodyMat = new THREE.MeshStandardMaterial({ color: 0x252a30, roughness: 0.72, metalness: 0.42 });
@@ -3188,9 +3188,9 @@
                                 const armB = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.012, 0.17), cornerBodyMat);
                                 armB.position.set(0, 0.006, 0.075); module.add(armB);
                                 const diffA = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.0015, 0.018), cornerDiffuserMat);
-                                diffA.position.set(-0.075, -0.0008, 0); module.add(diffA);
+                                diffA.position.set(-0.075, 0.00225, 0); module.add(diffA);
                                 const diffB = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.0015, 0.145), cornerDiffuserMat);
-                                diffB.position.set(0, -0.0008, 0.075); module.add(diffB);
+                                diffB.position.set(0, 0.00225, 0.075); module.add(diffB);
                                 lens = diffA; module.userData.extraLightMeshes = [diffB]; moduleBaseEmissive = 1.6;
                             } else {
                                 const isPendant = moduleType === 'pendant';
@@ -3228,7 +3228,7 @@
                                 const spotIntensity = Math.max(0.65, wattsToIntensity(LIGHT_WATTS.spot || 10) * 6.5);
                                 trackSpotLight = addCappedSpotLight(0xfff2df, spotIntensity, isMobile3d ? 4.8 : 6.0, 0.43, 0.62);
                                 if (trackSpotLight) {
-                                    const lightY = roomH - 0.096;
+                                    const lightY = roomH - 0.1125;
                                     trackSpotLight.position.set(px, lightY, pz);
                                     const dirX = Math.sin(aimRad) * Math.cos(angle);
                                     const dirZ = -Math.sin(aimRad) * Math.sin(angle);
