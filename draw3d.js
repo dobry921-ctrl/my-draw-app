@@ -3088,16 +3088,23 @@
                         const len = Math.hypot(dx, dz) || 0.01;
                         if (isTrack) {
                             const rail = new THREE.Group();
-                            rail.position.set((a.x + b.x) / 2, roomH - 0.018, (a.z + b.z) / 2);
+                            // Встраиваемая шина: корпус уходит выше плоскости потолка, снизу видны только узкая щель и заподлицо алюминиевые кромки.
+                            rail.position.set((a.x + b.x) / 2, roomH - 0.0015, (a.z + b.z) / 2);
                             rail.rotation.y = -Math.atan2(dz, dx);
-                            const body = new THREE.Mesh(new THREE.BoxGeometry(len, 0.014, 0.048), trackBodyMat);
+                            const body = new THREE.Mesh(new THREE.BoxGeometry(len, 0.012, 0.048), trackBodyMat);
+                            body.position.y = 0.007;
                             rail.add(body);
-                            const slot = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.02, len - 0.025), 0.003, 0.015), trackSlotMat);
-                            slot.position.set(0, -0.0085, 0);
+                            const slot = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.02, len - 0.018), 0.002, 0.014), trackSlotMat);
+                            slot.position.set(0, -0.0002, 0);
                             rail.add(slot);
+                            [-0.021, 0.021].forEach(function (z) {
+                                const trim = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.02, len - 0.018), 0.0025, 0.005), trackBodyMat);
+                                trim.position.set(0, -0.0005, z);
+                                rail.add(trim);
+                            });
                             [-0.006, 0.006].forEach(function (z) {
-                                const contact = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.02, len - 0.04), 0.0015, 0.002), trackContactMat);
-                                contact.position.set(0, -0.0105, z);
+                                const contact = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.02, len - 0.04), 0.001, 0.0015), trackContactMat);
+                                contact.position.set(0, -0.0018, z);
                                 rail.add(contact);
                             });
                             scene.add(rail);
@@ -3125,8 +3132,8 @@
                         // Угловые стыки профиля и магнитные LED-модули, защёлкивающиеся в шину.
                         for (let i = 1; i < ptsM.length - 1; i++) {
                             const p = ptsM[i];
-                            const joint = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.014, 0.052), trackBodyMat);
-                            joint.position.set(p.x, roomH - 0.007, p.z);
+                            const joint = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.002, 0.014), trackSlotMat);
+                            joint.position.set(p.x, roomH - 0.001, p.z);
                             scene.add(joint); _track(joint);
                         }
                         let trackModules = Array.isArray(f.track_modules) && f.track_modules.length ? f.track_modules.slice(0, 24) : null;
@@ -3150,18 +3157,21 @@
                                 acc += segs[s].len;
                             }
                             const module = new THREE.Group();
-                            module.position.set(px, roomH - 0.012, pz);
+                            module.position.set(px, roomH - 0.002, pz);
                             module.rotation.y = angle;
-                            const adapter = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.008, 0.036), trackModuleMat);
-                            adapter.position.y = -0.005;
+                            const adapter = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.004, 0.012), trackModuleMat);
+                            adapter.position.y = -0.002;
                             module.add(adapter);
                             let lens;
                             if (moduleType === 'linear') {
-                                const linearBody = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.025, 0.034), trackModuleMat);
-                                linearBody.position.y = -0.025;
+                                // Линейный LED-модуль — длинный прямоугольный светильник, не цилиндрический спот.
+                                const linearBody = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.032, 0.046), trackModuleMat);
+                                linearBody.position.y = -0.019;
                                 module.add(linearBody);
-                                lens = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.004, 0.022), trackLensMat);
-                                lens.position.set(0, -0.040, 0);
+                                const endCapMat = new THREE.MeshStandardMaterial({ color: 0x111316, roughness: 0.42, metalness: 0.62 });
+                                [-0.205, 0.205].forEach(function (x) { const cap = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.027, 0.048), endCapMat); cap.position.set(x, -0.019, 0); module.add(cap); });
+                                lens = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.004, 0.032), trackLensMat);
+                                lens.position.set(0, -0.037, 0);
                             } else {
                                 const isPendant = moduleType === 'pendant';
                                 const drop = isPendant ? 0.24 : 0.064;
@@ -3179,7 +3189,7 @@
                                 lens = new THREE.Mesh(new THREE.CircleGeometry(isPendant ? 0.038 : 0.029, 20), trackLensMat);
                                 lens.position.y = -(drop + (isPendant ? 0.135 : 0.115));
                             }
-                            lens.rotation.x = Math.PI / 2;
+                            if (moduleType !== 'linear') lens.rotation.x = Math.PI / 2;
                             module.add(lens);
                             module.userData.trackModuleType = moduleType;
                             module.userData.trackModuleIndex = moduleIndex;
