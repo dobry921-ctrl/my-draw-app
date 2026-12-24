@@ -3998,6 +3998,7 @@
                     m.id = i + 1;
                     if (!['spot', 'linear', 'pendant'].includes(m.type)) m.type = 'spot';
                     if (!Number.isFinite(Number(m.position))) m.position = (i + 1) / (f.track_modules.length + 1);
+                    if (!Number.isFinite(Number(m.aim))) m.aim = 0;
                 }
             });
             return f.track_modules;
@@ -4027,6 +4028,15 @@
             draw();
         }
 
+        function setTrackModuleAim(fixtureIdx, moduleIdx, value) {
+            const f = fixtures[fixtureIdx];
+            if (!f) return;
+            const modules = ensureTrackModules(f), module = modules[moduleIdx];
+            if (!module || module.type !== 'spot') return;
+            module.aim = Math.max(-45, Math.min(45, Number(value) || 0));
+            draw();
+        }
+
         function updateFixtureList() {
             const box = document.getElementById('fixture-list');
             if (!box) return;
@@ -4048,7 +4058,7 @@
                     t = `💡 ${f.material || 'Полоса'} ${f.label}: ${f.length_cm || '?'} см`;
                     if (/трек|track/i.test(f.material || '')) {
                         const modules = ensureTrackModules(f);
-                        const moduleRows = modules.map((m, mi) => `<label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#566174;margin:3px 0 3px 12px;">Модуль ${mi + 1}<select onchange="setTrackModuleType(${idx},${mi},this.value)" style="flex:1;min-width:0;padding:3px;border:1px solid #ccd4df;border-radius:4px;font-size:10px;"><option value="spot" ${m.type === 'spot' ? 'selected' : ''}>Спот</option><option value="linear" ${m.type === 'linear' ? 'selected' : ''}>Линейный</option><option value="pendant" ${m.type === 'pendant' ? 'selected' : ''}>Подвес</option></select></label>`).join('');
+                        const moduleRows = modules.map((m, mi) => `<div style="margin:3px 0 5px 12px;"><label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#566174;">Модуль ${mi + 1}<select onchange="setTrackModuleType(${idx},${mi},this.value)" style="flex:1;min-width:0;padding:3px;border:1px solid #ccd4df;border-radius:4px;font-size:10px;"><option value="spot" ${m.type === 'spot' ? 'selected' : ''}>Спот</option><option value="linear" ${m.type === 'linear' ? 'selected' : ''}>Линейный</option><option value="pendant" ${m.type === 'pendant' ? 'selected' : ''}>Подвес</option></select></label>${m.type === 'spot' ? `<label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#566174;">Направление <input type="range" min="-45" max="45" step="5" value="${Number(m.aim) || 0}" oninput="setTrackModuleAim(${idx},${mi},this.value)" style="flex:1;min-width:0;"><span style="width:32px;text-align:right;">${Number(m.aim) || 0}°</span></label>` : ''}</div>`).join('');
                         t += `<div style="margin-top:4px;"><div style="display:flex;align-items:center;gap:5px;margin-left:12px;"><button type="button" onclick="changeTrackModuleCount(${idx},-1)" style="padding:2px 8px;">−</button><span style="font-size:10px;color:#566174;">Модулей: ${modules.length}</span><button type="button" onclick="changeTrackModuleCount(${idx},1)" style="padding:2px 8px;">+</button></div>${moduleRows}</div>`;
                     }
                 }
@@ -6101,7 +6111,7 @@ function getCurrentCeilingPayload() {
         }
 
         </script>
-        <script src="draw3d.js?v=20261224-magnetic-track-drag-v4"></script>
+        <script src="draw3d.js?v=20261224-recessed-track-linear-aim-v5"></script>
         <!-- 3D-модуль вынесен в draw3d.js (не встраивать обратно целиком) -->
         <script>
         // ---- Каталог карнизов из URL (?cornices=Имя1|Имя2) ----
