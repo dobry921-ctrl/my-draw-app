@@ -2967,6 +2967,10 @@
 
             // Индекс в исходном fixtures[] — чтобы движение в 3D писалось обратно
             const fxEntries = [];
+            // Отдельный лимит направленных магнитных спотов: не даём трекам
+            // занять весь бюджет освещения и просадить FPS на телефонах.
+            let trackSpotLightCount = 0;
+            const trackSpotLightLimit = isMobile3d ? 3 : 6;
             (fixtures || []).forEach(function (f, idx) {
                 if (!f) return;
                 if (typeof isFixtureInsideContour === 'function' && f.type !== 'cornice' && !isFixtureInsideContour(f)) return;
@@ -3196,7 +3200,39 @@
                             module.userData.trackModuleType = moduleType;
                             module.userData.trackModuleIndex = moduleIndex;
                             scene.add(module); _track(module);
-                            ceilingLights.push({ kind: 'track', light: null, mesh: lens, baseIntensity: 0, baseEmissive: 1.35, onColor: 0xfff0c8, offColor: 0x77736b });
+
+                            // Магнитный спот получает собственный направленный источник.
+                            // Направление повторяет механический наклон головки (aim).
+                            let trackSpotLight = null;
+                            if (moduleType === 'spot' && trackSpotLightCount < trackSpotLightLimit) {
+                                const aimRad = (Math.max(-45, Math.min(45, Number(trackModule.aim) || 0)) * Math.PI) / 180;
+                                const spotIntensity = Math.max(0.65, wattsToIntensity(LIGHT_WATTS.spot || 10) * 6.5);
+                                trackSpotLight = addCappedSpotLight(0xfff2df, spotIntensity, isMobile3d ? 4.8 : 6.0, 0.43, 0.62);
+                                if (trackSpotLight) {
+                                    const lightY = roomH - 0.13;
+                                    trackSpotLight.position.set(px, lightY, pz);
+                                    const dirX = Math.sin(aimRad) * Math.cos(angle);
+                                    const dirZ = -Math.sin(aimRad) * Math.sin(angle);
+                                    trackSpotLight.target.position.set(
+                                        px + dirX * 5.0,
+                                        Math.max(0.05, lightY - Math.cos(aimRad) * 5.0),
+                                        pz + dirZ * 5.0
+                                    );
+                                    trackSpotLight.target.updateMatrixWorld(true);
+                                    trackSpotLightCount++;
+                                    _track(trackSpotLight);
+                                    if (trackSpotLight.target) _track(trackSpotLight.target);
+                                }
+                            }
+                            ceilingLights.push({
+                                kind: 'track',
+                                light: trackSpotLight,
+                                mesh: lens,
+                                baseIntensity: trackSpotLight ? trackSpotLight.intensity : 0,
+                                baseEmissive: 1.35,
+                                onColor: 0xfff0c8,
+                                offColor: 0x77736b
+                            });
                         });
                     }
                     // Световая полоса 15 Вт/м — число точек подстраиваем под оставшийся бюджет
