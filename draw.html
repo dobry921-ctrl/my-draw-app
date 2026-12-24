@@ -1443,7 +1443,29 @@
         let activePointers = [];
         let isDragging = false, lastPanPos = null, initialPinchDist = null, initialZoom = 1;
         let dragFixture = null; // { idx, grabDx, grabDy, liveOffsets }
-        let dragLiveLabel = null; // { x, y, text } screen space for overlay
+        let dragLiveLabel = null;
+
+        function trackPointAtFraction(f, fraction) {
+            if (!f || !Array.isArray(f.points) || f.points.length < 2) return null;
+            const segs = []; let total = 0;
+            for (let i = 0; i < f.points.length - 1; i++) {
+                const a = f.points[i], b = f.points[i + 1], len = Math.hypot(b.x-a.x,b.y-a.y);
+                if (len > 0.001) { segs.push({a,b,len}); total += len; }
+            }
+            if (!total) return null;
+            let remain = Math.max(0,Math.min(1,Number(fraction)||0))*total;
+            for (const seg of segs) { if (remain <= seg.len) { const t=remain/seg.len; return {x:seg.a.x+(seg.b.x-seg.a.x)*t,y:seg.a.y+(seg.b.y-seg.a.y)*t}; } remain-=seg.len; }
+            return {x:segs[segs.length-1].b.x,y:segs[segs.length-1].b.y};
+        }
+        function projectPointToTrack(f, p) {
+            if (!f || !Array.isArray(f.points) || f.points.length < 2) return null;
+            const lengths=[]; let total=0;
+            for(let i=0;i<f.points.length-1;i++){const a=f.points[i],b=f.points[i+1],len=Math.hypot(b.x-a.x,b.y-a.y);lengths.push(len);total+=len;}
+            if(!total)return null;
+            let passed=0,best=null;
+            for(let i=0;i<lengths.length;i++){const a=f.points[i],b=f.points[i+1],len=lengths[i];if(!len)continue;const dx=b.x-a.x,dy=b.y-a.y;const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/(len*len)));const x=a.x+dx*t,y=a.y+dy*t,d=Math.hypot(p.x-x,p.y-y);if(!best||d<best.distance)best={distance:d,position:(passed+len*t)/total};passed+=len;}
+            return best;
+        } // { x, y, text } screen space for overlay
 
         function hitTestFixture(worldPos) {
             const hitR = 18 / Math.max(camera.zoom, 0.01);
@@ -1451,6 +1473,9 @@
             for (let i = fixtures.length - 1; i >= 0; i--) {
                 const f = fixtures[i];
                 if ((f.type === 'strip' || f.type === 'track') && f.points && f.points.length >= 2) {
+                    if (/трек|track/i.test(f.material || '') && Array.isArray(f.track_modules)) {
+                        for (let mi=f.track_modules.length-1;mi>=0;mi--) { const mp=trackPointAtFraction(f,f.track_modules[mi].position); if(mp && Math.hypot(worldPos.x-mp.x,worldPos.y-mp.y)<13/Math.max(camera.zoom,0.01)) return {idx:i,mode:'trackModule',moduleIdx:mi}; }
+                    }
                     for (let k = 0; k < f.points.length - 1; k++) {
                         if (distPointToSegment(worldPos, f.points[k], f.points[k + 1]) < hitR) {
                             return { idx: i, mode: 'strip' };
@@ -1544,6 +1569,14 @@
                 dragLiveLabel = { wx: lead.x, wy: lead.y, text };
                 return;
             }
+            if (dragFixture.mode === 'trackModule') {
+                const modules=ensureTrackModules(f), module=modules[dragFixture.moduleIdx], projected=projectPointToTrack(f,worldPos);
+                if(!module||!projected)return;
+                module.position=Math.max(0.02,Math.min(0.98,projected.position));
+                const mp=trackPointAtFraction(f,module.position);
+                dragLiveLabel=mp?{wx:mp.x,wy:mp.y,text:'Модуль '+(dragFixture.moduleIdx+1)+' · '+Math.round(module.position*100)+'% длины трека'}:null;
+                return;
+            }
             if (dragFixture.mode === 'point') {
                 // Свободная расстановка — только один
                 let x = worldPos.x - dragFixture.grabDx;
@@ -1611,7 +1644,10 @@
                         selectedFixtureIdx = hit.idx;
                         updateLightDragBar();
                         showLightDragBar();
-                        if (hit.mode === 'point') {
+                        if (hit.mode === 'trackModule') {
+                            pushLightingUndo(snapshotFixtures());
+                            dragFixture = { idx: hit.idx, mode: 'trackModule', moduleIdx: hit.moduleIdx };
+                        } else if (hit.mode === 'point') {
                             if (f.rowId != null) {
                                 // Равномерный ряд — тащим все точки ряда
                                 const bases = [];
@@ -5901,6 +5937,7 @@ function getCurrentCeilingPayload() {
                         ctx.stroke();
                         if (isTrack) {
                             ctx.strokeStyle = '#aeb5bd'; ctx.lineWidth = 2; ctx.stroke();
+                            ensureTrackModules(f).forEach((module,moduleIdx)=>{const mp=trackPointAtFraction(f,module.position);if(!mp)return;const spm=toScreen(mp.x,mp.y);ctx.save();ctx.beginPath();ctx.arc(spm.x,spm.y,8,0,Math.PI*2);ctx.fillStyle=module.type==='linear'?'#f5d76e':(module.type==='pendant'?'#8fd3ff':'#fff');ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=selectedFixtureIdx===fixtures.indexOf(f)?'#1683e8':'#252a31';ctx.stroke();ctx.fillStyle='#20252b';ctx.font='bold 8px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(module.type==='linear'?'L':(module.type==='pendant'?'P':'S'),spm.x,spm.y);ctx.restore();});
                             for (let k = 0; k < f.points.length - 1; k++) {
                                 const a = toScreen(f.points[k].x, f.points[k].y), b = toScreen(f.points[k + 1].x, f.points[k + 1].y);
                                 const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
@@ -6064,7 +6101,7 @@ function getCurrentCeilingPayload() {
         }
 
         </script>
-        <script src="draw3d.js?v=20261223-magnetic-track-v3"></script>
+        <script src="draw3d.js?v=20261224-magnetic-track-drag-v4"></script>
         <!-- 3D-модуль вынесен в draw3d.js (не встраивать обратно целиком) -->
         <script>
         // ---- Каталог карнизов из URL (?cornices=Имя1|Имя2) ----
