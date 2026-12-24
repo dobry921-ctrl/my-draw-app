@@ -1491,6 +1491,33 @@
         }
 
         let pendingTrackModuleType = null;
+        function placeTrackModuleAtClientPoint(clientX, clientY) {
+            if (!pendingTrackModuleType) return false;
+            const rect = canvas.getBoundingClientRect();
+            if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return false;
+            const type = pendingTrackModuleType;
+            const world = toWorld(clientX - rect.left, clientY - rect.top);
+            let best = null, bestIdx = -1;
+            fixtures.forEach(function(f, i) {
+                if (!f || !((f.type === 'strip' || f.type === 'track') && f.points && f.points.length >= 2)) return;
+                if (f.type !== 'track' && !/трек|track/i.test(f.material || '')) return;
+                const pr = projectPointToTrack(f, world);
+                if (pr && (!best || pr.distance < best.distance)) { best = pr; bestIdx = i; }
+            });
+            if (!best || best.distance > 42 / Math.max(camera.zoom, 0.01)) {
+                showToast('Нужно отпустить модуль на самой шине', 1800); return true;
+            }
+            const f = fixtures[bestIdx], modules = ensureTrackModules(f);
+            if (modules.length >= 24) { showToast('Максимум 24 модуля на одной шине', 1800); return true; }
+            pushLightingUndo(snapshotFixtures());
+            modules.push({ id: modules.length + 1, type: type, position: Math.max(0.005, Math.min(0.995, best.position)), aim: 0 });
+            modules.sort((a,b) => a.position - b.position);
+            modules.forEach((m,i) => { m.id = i + 1; });
+            pendingTrackModuleType = null;
+            selectedFixtureIdx = bestIdx; updateFixtureList(); draw();
+            showToast('Модуль добавлен в шину', 1400);
+            return true;
+        }
         document.addEventListener('pointerdown', function(e) {
             const btn = e.target && e.target.closest ? e.target.closest('[data-track-module]') : null;
             if (!btn) return;
@@ -1499,29 +1526,22 @@
         }, { passive: false });
         window.addEventListener('pointerup', function(e) {
             if (!pendingTrackModuleType) return;
-            const type = pendingTrackModuleType;
-            pendingTrackModuleType = null;
             const rect = canvas.getBoundingClientRect();
-            if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) return;
-            const world = toWorld(e.clientX - rect.left, e.clientY - rect.top);
-            let best = null, bestIdx = -1;
-            fixtures.forEach(function(f, i) {
-                if (!f || !((f.type === 'strip' || f.type === 'track') && f.points && f.points.length >= 2)) return;
-                if (f.type !== 'track' && !/трек|track/i.test(f.material || '')) return;
-                const pr = projectPointToTrack(f, world);
-                if (pr && (!best || pr.distance < best.distance)) { best = pr; bestIdx = i; }
-            });
-            if (!best || best.distance > 34 / Math.max(camera.zoom, 0.01)) {
-                showToast('Отпустите модуль прямо на магнитной шине', 1800); return;
+            if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+                placeTrackModuleAtClientPoint(e.clientX, e.clientY);
             }
-            const f = fixtures[bestIdx], modules = ensureTrackModules(f);
-            if (modules.length >= 24) { showToast('Максимум 24 модуля на одной шине', 1800); return; }
-            pushLightingUndo(snapshotFixtures());
-            modules.push({ id: modules.length + 1, type: type, position: Math.max(0.005, Math.min(0.995, best.position)), aim: 0 });
-            modules.sort((a,b) => a.position - b.position);
-            modules.forEach((m,i) => { m.id = i + 1; });
-            selectedFixtureIdx = bestIdx; updateFixtureList(); draw();
-            showToast('Модуль добавлен в шину', 1400);
+        }, true);
+        document.addEventListener('click', function(e) {
+            const btn = e.target && e.target.closest ? e.target.closest('[data-track-module]') : null;
+            if (btn) {
+                pendingTrackModuleType = btn.getAttribute('data-track-module');
+                showToast('Теперь нажмите на нужное место шины', 1800);
+                return;
+            }
+            if (!pendingTrackModuleType || !canvas.contains(e.target)) return;
+            if (placeTrackModuleAtClientPoint(e.clientX, e.clientY)) {
+                e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+            }
         }, true); // { x, y, text } screen space for overlay
 
         function hitTestFixture(worldPos) {
@@ -6253,7 +6273,7 @@ function getCurrentCeilingPayload() {
         }
 
         </script>
-        <script src="draw3d.js?v=20261224-track-modules-flush-light-v12"></script>
+        <script src="draw3d.js?v=20261224-track-light-realfix-v13"></script>
         <!-- 3D-модуль вынесен в draw3d.js (не встраивать обратно целиком) -->
         <script>
         // ---- Каталог карнизов из URL (?cornices=Имя1|Имя2) ----
