@@ -3179,7 +3179,7 @@
                                     const cap = new THREE.Mesh(new THREE.BoxGeometry(0.010, 0.006, 0.034), endCapMat);
                                     cap.position.set(x, -0.0035, 0); module.add(cap);
                                 });
-                                const diffuserMat = new THREE.MeshStandardMaterial({ color: 0x9da3a8, emissive: 0xffdca0, emissiveIntensity: 0, roughness: 0.94, metalness: 0.0 });
+                                const diffuserMat = new THREE.MeshStandardMaterial({ color: 0x8f969c, emissive: 0xffdca0, emissiveIntensity: 0, roughness: 0.98, metalness: 0.0 });
                                 lens = new THREE.Mesh(new THREE.BoxGeometry(0.294, 0.0018, 0.024), diffuserMat);
                                 lens.position.set(0, -0.0012, 0); module.add(lens);
                                 moduleBaseEmissive = 2.35;
@@ -3227,18 +3227,17 @@
                             let trackSpotLight = null, trackModuleLight = null, trackModuleHalo = null, trackSpotBeam = null;
                             if (moduleType === 'linear' && trackLinearLightCount < trackLinearLightLimit) {
                                 const linearIntensity = Math.max(0.8, wattsToIntensity(18) * 5.2);
-                                trackModuleLight = addCappedPointLight(0xffefd5, linearIntensity, isMobile3d ? 2.8 : 3.6, 2);
+                                trackModuleLight = addCappedPointLight(0xffefd5, linearIntensity, isMobile3d ? 3.2 : 4.0, 2);
                                 if (trackModuleLight) {
-                                    trackModuleLight.position.set(px, roomH - 0.055, pz);
-                                    trackModuleHalo = addCeilingHalo(px, roomH - 0.006, pz, 0.42, 0.32);
+                                    trackModuleLight.position.set(px, roomH - 0.14, pz);
                                     trackLinearLightCount++;
-                                    _track(trackModuleLight); _track(trackModuleHalo);
+                                    _track(trackModuleLight);
                                 }
                             }
                             if (moduleType === 'spot' && trackSpotLightCount < trackSpotLightLimit) {
                                 const aimRad = (Math.max(-45, Math.min(45, Number(trackModule.aim) || 0)) * Math.PI) / 180;
-                                const spotIntensity = Math.max(0.65, wattsToIntensity(LIGHT_WATTS.spot || 10) * 6.5);
-                                trackSpotLight = addCappedSpotLight(0xfff2df, spotIntensity, isMobile3d ? 4.8 : 6.0, 0.43, 0.62);
+                                const spotIntensity = Math.max(1.0, wattsToIntensity(LIGHT_WATTS.spot) * 9);
+                                trackSpotLight = addCappedSpotLight(0xfff6e8, spotIntensity, 5.5, 0.55, 0.55);
                                 if (trackSpotLight) {
                                     const lightY = roomH - 0.1125;
                                     trackSpotLight.position.set(px, lightY, pz);
@@ -3246,17 +3245,12 @@
                                     const dirZ = -Math.sin(aimRad) * Math.sin(angle);
                                     trackSpotLight.target.position.set(
                                         px + dirX * 5.0,
-                                        lightY - Math.cos(aimRad) * 5.0,
+                                        0,
                                         pz + dirZ * 5.0
                                     );
                                     trackSpotLight.target.updateMatrixWorld(true);
-                                    const beamMat = new THREE.MeshBasicMaterial({ color: 0xffe6b8, transparent: true, opacity: 0.075, depthWrite: false, side: THREE.DoubleSide });
-                                    trackSpotBeam = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.05, 18, 1, true), beamMat);
-                                    trackSpotBeam.position.set(px, lightY - 0.62, pz);
-                                    trackSpotBeam.rotation.x = Math.PI;
-                                    scene.add(trackSpotBeam);
                                     trackSpotLightCount++;
-                                    _track(trackSpotLight); _track(trackSpotBeam);
+                                    _track(trackSpotLight);
                                     if (trackSpotLight.target) _track(trackSpotLight.target);
                                 }
                             }
