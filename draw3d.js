@@ -3226,10 +3226,12 @@
                             // Отдельные источники света линейного модуля и спота.
                             let trackSpotLight = null, trackModuleLight = null, trackModuleHalo = null, trackSpotBeam = null;
                             if (moduleType === 'linear' && trackLinearLightCount < trackLinearLightLimit) {
-                                const linearIntensity = Math.max(0.8, wattsToIntensity(18) * 5.2);
-                                trackModuleLight = addCappedPointLight(0xffefd5, linearIntensity, isMobile3d ? 3.2 : 4.0, 2);
+                                const linearIntensity = Math.max(0.8, wattsToIntensity(18) * 4.0);
+                                trackModuleLight = addCappedPointLight(0xffefd5, linearIntensity, isMobile3d ? 3.8 : 4.6, 2);
                                 if (trackModuleLight) {
-                                    trackModuleLight.position.set(px, roomH - 0.14, pz);
+                                    // Источник располагается непосредственно под рассеивателем,
+                                    // а не над плоскостью полотна.
+                                    trackModuleLight.position.set(px, roomH - 0.22, pz);
                                     trackLinearLightCount++;
                                     _track(trackModuleLight);
                                 }
@@ -3237,16 +3239,16 @@
                             if (moduleType === 'spot' && trackSpotLightCount < trackSpotLightLimit) {
                                 const aimRad = (Math.max(-45, Math.min(45, Number(trackModule.aim) || 0)) * Math.PI) / 180;
                                 const spotIntensity = Math.max(1.0, wattsToIntensity(LIGHT_WATTS.spot) * 9);
-                                trackSpotLight = addCappedSpotLight(0xfff6e8, spotIntensity, 5.5, 0.55, 0.55);
+                                trackSpotLight = addCappedSpotLight(0xfff6e8, spotIntensity, 4.2, 0.38, 0.92);
                                 if (trackSpotLight) {
                                     const lightY = roomH - 0.1125;
                                     trackSpotLight.position.set(px, lightY, pz);
                                     const dirX = Math.sin(aimRad) * Math.cos(angle);
                                     const dirZ = -Math.sin(aimRad) * Math.sin(angle);
                                     trackSpotLight.target.position.set(
-                                        px + dirX * 5.0,
+                                        px + dirX * 2.0,
                                         0,
-                                        pz + dirZ * 5.0
+                                        pz + dirZ * 2.0
                                     );
                                     trackSpotLight.target.updateMatrixWorld(true);
                                     trackSpotLightCount++;
