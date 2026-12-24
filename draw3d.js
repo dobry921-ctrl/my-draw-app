@@ -952,8 +952,8 @@
             renderer.setSize(W, H);
             // стартовые значения; адаптация в animate (этап 5)
             let _dprTarget = isMobile3d
-                ? 1.0
-                : Math.min(window.devicePixelRatio || 1, 1.5);
+                ? 1.05
+                : Math.min(window.devicePixelRatio || 1, 1.75);
             renderer.setPixelRatio(_dprTarget);
             // Реальные тени от геометрии комнаты и мебели. Разрешение адаптировано под Telegram/WebGL.
             renderer.shadowMap.enabled = true;
@@ -2971,6 +2971,8 @@
             // занять весь бюджет освещения и просадить FPS на телефонах.
             let trackSpotLightCount = 0;
             const trackSpotLightLimit = isMobile3d ? 3 : 6;
+            let trackLinearLightCount = 0;
+            const trackLinearLightLimit = isMobile3d ? 2 : 5;
             (fixtures || []).forEach(function (f, idx) {
                 if (!f) return;
                 if (typeof isFixtureInsideContour === 'function' && f.type !== 'cornice' && !isFixtureInsideContour(f)) return;
@@ -3168,18 +3170,19 @@
                             module.add(adapter);
                             let lens, moduleBaseEmissive = 0;
                             if (moduleType === 'linear') {
-                                const linearBodyMat = new THREE.MeshStandardMaterial({ color: 0x252a30, roughness: 0.72, metalness: 0.48 });
-                                const linearBody = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.012, 0.032), linearBodyMat);
-                                linearBody.position.y = 0.006; module.add(linearBody);
-                                const endCapMat = new THREE.MeshStandardMaterial({ color: 0x343a40, roughness: 0.78, metalness: 0.28 });
+                                // Прежняя узкая форма линейного модуля, но утопленная в плоскость потолка.
+                                const linearBodyMat = new THREE.MeshStandardMaterial({ color: 0x343a40, roughness: 0.86, metalness: 0.22 });
+                                const linearBody = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.007, 0.032), linearBodyMat);
+                                linearBody.position.y = -0.0035; module.add(linearBody);
+                                const endCapMat = new THREE.MeshStandardMaterial({ color: 0x454b51, roughness: 0.88, metalness: 0.16 });
                                 [-0.164, 0.164].forEach(function (x) {
-                                    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.010, 0.010, 0.034), endCapMat);
-                                    cap.position.set(x, 0.004, 0); module.add(cap);
+                                    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.010, 0.006, 0.034), endCapMat);
+                                    cap.position.set(x, -0.0035, 0); module.add(cap);
                                 });
-                                const diffuserMat = new THREE.MeshStandardMaterial({ color: 0xfff0cf, emissive: 0xffd98a, emissiveIntensity: 1.75, roughness: 0.82, metalness: 0.0 });
-                                lens = new THREE.Mesh(new THREE.BoxGeometry(0.294, 0.0015, 0.024), diffuserMat);
-                                lens.position.set(0, 0.00225, 0); module.add(lens);
-                                moduleBaseEmissive = 1.75;
+                                const diffuserMat = new THREE.MeshStandardMaterial({ color: 0x9da3a8, emissive: 0xffdca0, emissiveIntensity: 0, roughness: 0.94, metalness: 0.0 });
+                                lens = new THREE.Mesh(new THREE.BoxGeometry(0.294, 0.0018, 0.024), diffuserMat);
+                                lens.position.set(0, -0.0012, 0); module.add(lens);
+                                moduleBaseEmissive = 2.35;
                             } else if (moduleType === 'corner') {
                                 const cornerBodyMat = new THREE.MeshStandardMaterial({ color: 0x252a30, roughness: 0.72, metalness: 0.42 });
                                 const cornerDiffuserMat = new THREE.MeshStandardMaterial({ color: 0xfff0cf, emissive: 0xffd98a, emissiveIntensity: 1.6, roughness: 0.82 });
@@ -3220,9 +3223,18 @@
                                 ceilingLights.push({ kind: 'track', light: null, mesh: m, baseIntensity: 0, baseEmissive: moduleBaseEmissive, onColor: 0xfff0c8, offColor: 0x92979d });
                             });
 
-                            // Магнитный спот получает собственный направленный источник.
-                            // Направление повторяет механический наклон головки (aim).
-                            let trackSpotLight = null;
+                            // Отдельные источники света линейного модуля и спота.
+                            let trackSpotLight = null, trackModuleLight = null, trackModuleHalo = null, trackSpotBeam = null;
+                            if (moduleType === 'linear' && trackLinearLightCount < trackLinearLightLimit) {
+                                const linearIntensity = Math.max(0.8, wattsToIntensity(18) * 5.2);
+                                trackModuleLight = addCappedPointLight(0xffefd5, linearIntensity, isMobile3d ? 2.8 : 3.6, 2);
+                                if (trackModuleLight) {
+                                    trackModuleLight.position.set(px, roomH - 0.055, pz);
+                                    trackModuleHalo = addCeilingHalo(px, roomH - 0.006, pz, 0.42, 0.32);
+                                    trackLinearLightCount++;
+                                    _track(trackModuleLight); _track(trackModuleHalo);
+                                }
+                            }
                             if (moduleType === 'spot' && trackSpotLightCount < trackSpotLightLimit) {
                                 const aimRad = (Math.max(-45, Math.min(45, Number(trackModule.aim) || 0)) * Math.PI) / 180;
                                 const spotIntensity = Math.max(0.65, wattsToIntensity(LIGHT_WATTS.spot || 10) * 6.5);
@@ -3238,18 +3250,25 @@
                                         pz + dirZ * 5.0
                                     );
                                     trackSpotLight.target.updateMatrixWorld(true);
+                                    const beamMat = new THREE.MeshBasicMaterial({ color: 0xffe6b8, transparent: true, opacity: 0.075, depthWrite: false, side: THREE.DoubleSide });
+                                    trackSpotBeam = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.05, 18, 1, true), beamMat);
+                                    trackSpotBeam.position.set(px, lightY - 0.62, pz);
+                                    trackSpotBeam.rotation.x = Math.PI;
+                                    scene.add(trackSpotBeam);
                                     trackSpotLightCount++;
-                                    _track(trackSpotLight);
+                                    _track(trackSpotLight); _track(trackSpotBeam);
                                     if (trackSpotLight.target) _track(trackSpotLight.target);
                                 }
                             }
                             ceilingLights.push({
                                 kind: 'track',
-                                light: trackSpotLight,
+                                light: trackSpotLight || trackModuleLight,
                                 mesh: lens,
-                                baseIntensity: trackSpotLight ? trackSpotLight.intensity : 0,
+                                halo: trackModuleHalo,
+                                beam: trackSpotBeam,
+                                baseIntensity: trackSpotLight ? trackSpotLight.intensity : (trackModuleLight ? trackModuleLight.intensity : 0),
                                 baseEmissive: moduleBaseEmissive || 1.35,
-                                onColor: 0xfff0c8,
+                                onColor: moduleType === 'linear' || moduleType === 'corner' ? 0xfff0cf : 0xfff0c8,
                                 offColor: moduleType === 'linear' || moduleType === 'corner' ? 0x92979d : 0x77736b
                             });
                         });
@@ -3921,6 +3940,7 @@
                     const on = lightKindState[item.kind] !== false;
                     if (item.light) item.light.intensity = on ? item.baseIntensity : 0;
                     if (item.halo) item.halo.visible = on;
+                    if (item.beam) item.beam.visible = on;
                     if (item.mesh) {
                         item.mesh.visible = true;
                         if (item.mesh.material) {
