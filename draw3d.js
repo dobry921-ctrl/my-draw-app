@@ -3148,7 +3148,7 @@
                         }
                         trackModules.forEach(function (trackModule, moduleIndex) {
                             const dist = Math.max(0.12, Math.min(totalLen - 0.12, Number(trackModule.position) * totalLen));
-                            const moduleType = ['spot', 'linear', 'pendant'].includes(trackModule.type) ? trackModule.type : 'spot';
+                            const moduleType = ['spot', 'linear', 'pendant', 'corner'].includes(trackModule.type) ? trackModule.type : 'spot';
                             let acc = 0, px = ptsM[0].x, pz = ptsM[0].z, angle = 0;
                             for (let s = 0; s < segs.length; s++) {
                                 if (acc + segs[s].len >= dist) {
@@ -3161,54 +3161,64 @@
                                 acc += segs[s].len;
                             }
                             const module = new THREE.Group();
-                            module.position.set(px, roomH - 0.002, pz);
+                            module.position.set(px, roomH - 0.0015, pz);
                             module.rotation.y = angle;
-                            const adapter = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.004, 0.012), trackModuleMat);
-                            adapter.position.y = -0.002;
+                            const adapter = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.003, 0.010), trackModuleMat);
+                            adapter.position.y = -0.001;
                             module.add(adapter);
-                            let lens;
+                            let lens, moduleBaseEmissive = 0;
                             if (moduleType === 'linear') {
-                                // Линейный LED-модуль — длинный прямоугольный светильник, не цилиндрический спот.
-                                // Длинный линейный светильник: отдельный корпус и широкая опаловая линза.
-                                const linearBodyMat = new THREE.MeshStandardMaterial({ color: 0x343941, roughness: 0.34, metalness: 0.58 });
-                                const linearBody = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.040, 0.034), linearBodyMat);
-                                linearBody.position.y = -0.026;
-                                module.add(linearBody);
-                                const endCapMat = new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.38, metalness: 0.68 });
+                                const linearBodyMat = new THREE.MeshStandardMaterial({ color: 0x252a30, roughness: 0.72, metalness: 0.48 });
+                                const linearBody = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.012, 0.032), linearBodyMat);
+                                linearBody.position.y = 0.006; module.add(linearBody);
+                                const endCapMat = new THREE.MeshStandardMaterial({ color: 0x343a40, roughness: 0.78, metalness: 0.28 });
                                 [-0.164, 0.164].forEach(function (x) {
-                                    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.034, 0.038), endCapMat);
-                                    cap.position.set(x, -0.026, 0); module.add(cap);
+                                    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.010, 0.010, 0.034), endCapMat);
+                                    cap.position.set(x, 0.004, 0); module.add(cap);
                                 });
-                                const diffuserMat = new THREE.MeshStandardMaterial({
-                                    color: 0xfff4d2, emissive: 0xffdf9a, emissiveIntensity: 2.1,
-                                    roughness: 0.24, metalness: 0.02
-                                });
-                                lens = new THREE.Mesh(new THREE.BoxGeometry(0.292, 0.006, 0.025), diffuserMat);
-                                lens.position.set(0, -0.049, 0);
+                                const diffuserMat = new THREE.MeshStandardMaterial({ color: 0xfff0cf, emissive: 0xffd98a, emissiveIntensity: 1.75, roughness: 0.82, metalness: 0.0 });
+                                lens = new THREE.Mesh(new THREE.BoxGeometry(0.294, 0.0015, 0.024), diffuserMat);
+                                lens.position.set(0, -0.0008, 0); module.add(lens);
+                                moduleBaseEmissive = 1.75;
+                            } else if (moduleType === 'corner') {
+                                const cornerBodyMat = new THREE.MeshStandardMaterial({ color: 0x252a30, roughness: 0.72, metalness: 0.42 });
+                                const cornerDiffuserMat = new THREE.MeshStandardMaterial({ color: 0xfff0cf, emissive: 0xffd98a, emissiveIntensity: 1.6, roughness: 0.82 });
+                                const armA = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.012, 0.024), cornerBodyMat);
+                                armA.position.set(-0.075, 0.006, 0); module.add(armA);
+                                const armB = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.012, 0.17), cornerBodyMat);
+                                armB.position.set(0, 0.006, 0.075); module.add(armB);
+                                const diffA = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.0015, 0.018), cornerDiffuserMat);
+                                diffA.position.set(-0.075, -0.0008, 0); module.add(diffA);
+                                const diffB = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.0015, 0.145), cornerDiffuserMat);
+                                diffB.position.set(0, -0.0008, 0.075); module.add(diffB);
+                                lens = diffA; module.userData.extraLightMeshes = [diffB]; moduleBaseEmissive = 1.6;
                             } else {
                                 const isPendant = moduleType === 'pendant';
-                                const drop = isPendant ? 0.24 : 0.064;
-                                const housing = new THREE.Mesh(
-                                    new THREE.CylinderGeometry(isPendant ? 0.048 : 0.034, isPendant ? 0.055 : 0.042, isPendant ? 0.13 : 0.10, 18),
-                                    trackModuleMat
-                                );
-                                housing.position.y = -(drop + (isPendant ? 0.065 : 0));
-                                if (!isPendant) housing.rotation.z = (Math.max(-45, Math.min(45, Number(trackModule.aim) || 0)) * Math.PI) / 180;
-                                module.add(housing);
+                                const aimDeg = Math.max(-45, Math.min(45, Number(trackModule.aim) || 0));
+                                const head = new THREE.Group();
+                                head.position.set(0, -0.018, 0);
+                                if (!isPendant) head.rotation.z = aimDeg * Math.PI / 180;
+                                module.add(head);
+                                const pivot = new THREE.Mesh(new THREE.SphereGeometry(0.018, 14, 10), trackContactMat);
+                                pivot.position.y = -0.006; head.add(pivot);
+                                const housing = new THREE.Mesh(new THREE.CylinderGeometry(isPendant ? 0.045 : 0.027, isPendant ? 0.052 : 0.036, isPendant ? 0.13 : 0.072, 24), trackModuleMat);
+                                housing.position.y = isPendant ? -0.095 : -0.050; head.add(housing);
+                                const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.008, 24), trackBodyMat);
+                                bezel.position.y = isPendant ? -0.164 : -0.088; head.add(bezel);
+                                lens = new THREE.Mesh(new THREE.CircleGeometry(isPendant ? 0.031 : 0.029, 24), trackLensMat);
+                                lens.position.y = isPendant ? -0.169 : -0.093; lens.rotation.x = Math.PI / 2; head.add(lens);
                                 if (isPendant) {
-                                    const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.002, 0.20, 6), trackContactMat);
-                                    cable.position.y = -0.105;
-                                    module.add(cable);
+                                    const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.002, 0.20, 8), trackContactMat);
+                                    cable.position.y = -0.11; module.add(cable);
                                 }
-                                lens = new THREE.Mesh(new THREE.CircleGeometry(isPendant ? 0.038 : 0.029, 20), trackLensMat);
-                                lens.position.y = -(drop + (isPendant ? 0.135 : 0.115));
-                                if (!isPendant) lens.rotation.z = (Math.max(-45, Math.min(45, Number(trackModule.aim) || 0)) * Math.PI) / 180;
                             }
-                            if (moduleType !== 'linear') lens.rotation.x = Math.PI / 2;
-                            module.add(lens);
                             module.userData.trackModuleType = moduleType;
                             module.userData.trackModuleIndex = moduleIndex;
                             scene.add(module); _track(module);
+                            if (module.userData.extraLightMeshes) module.userData.extraLightMeshes.forEach(function (m) {
+                                scene.add(m); _track(m);
+                                ceilingLights.push({ kind: 'track', light: null, mesh: m, baseIntensity: 0, baseEmissive: moduleBaseEmissive, onColor: 0xfff0c8, offColor: 0x92979d });
+                            });
 
                             // Магнитный спот получает собственный направленный источник.
                             // Направление повторяет механический наклон головки (aim).
@@ -3218,7 +3228,7 @@
                                 const spotIntensity = Math.max(0.65, wattsToIntensity(LIGHT_WATTS.spot || 10) * 6.5);
                                 trackSpotLight = addCappedSpotLight(0xfff2df, spotIntensity, isMobile3d ? 4.8 : 6.0, 0.43, 0.62);
                                 if (trackSpotLight) {
-                                    const lightY = roomH - 0.13;
+                                    const lightY = roomH - 0.096;
                                     trackSpotLight.position.set(px, lightY, pz);
                                     const dirX = Math.sin(aimRad) * Math.cos(angle);
                                     const dirZ = -Math.sin(aimRad) * Math.sin(angle);
@@ -3238,9 +3248,9 @@
                                 light: trackSpotLight,
                                 mesh: lens,
                                 baseIntensity: trackSpotLight ? trackSpotLight.intensity : 0,
-                                baseEmissive: 1.35,
+                                baseEmissive: moduleBaseEmissive || 1.35,
                                 onColor: 0xfff0c8,
-                                offColor: 0x77736b
+                                offColor: moduleType === 'linear' || moduleType === 'corner' ? 0x92979d : 0x77736b
                             });
                         });
                     }
