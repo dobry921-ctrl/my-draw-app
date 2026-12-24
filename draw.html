@@ -438,6 +438,13 @@
         <div id="strip-mini-panel">
             <span style="font-size:0.75rem;white-space:nowrap;">Длина: <span id="strip-live-len-mini">0</span> см</span>
             <input type="number" id="strip-length-input-mini" placeholder="см" step="0.1" min="0">
+            <div id="track-module-palette" style="display:none;align-items:center;gap:4px;flex-wrap:wrap;width:100%;padding-top:4px;border-top:1px solid #e1e6ed;">
+                <span style="font-size:10px;color:#596579;">Перетащите в шину:</span>
+                <button type="button" class="btn btn-outline track-module-drag" data-track-module="spot" style="padding:5px 8px;">● Спот</button>
+                <button type="button" class="btn btn-outline track-module-drag" data-track-module="linear" style="padding:5px 8px;">▰ Линейный</button>
+                <button type="button" class="btn btn-outline track-module-drag" data-track-module="corner" style="padding:5px 8px;">⌞ Угловой</button>
+                <button type="button" class="btn btn-outline track-module-drag" data-track-module="pendant" style="padding:5px 8px;">◉ Подвес</button>
+            </div>
             <button class="btn btn-outline" onclick="undoStripPoint()">↩</button>
             <button class="btn btn-accent" onclick="finishStrip()">✅</button>
         </div>
@@ -1480,7 +1487,41 @@
             let passed=0,best=null;
             for(let i=0;i<lengths.length;i++){const a=f.points[i],b=f.points[i+1],len=lengths[i];if(!len)continue;const dx=b.x-a.x,dy=b.y-a.y;const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/(len*len)));const x=a.x+dx*t,y=a.y+dy*t,d=Math.hypot(p.x-x,p.y-y);if(!best||d<best.distance)best={distance:d,position:(passed+len*t)/total};passed+=len;}
             return best;
-        } // { x, y, text } screen space for overlay
+        }
+
+        let pendingTrackModuleType = null;
+        document.addEventListener('pointerdown', function(e) {
+            const btn = e.target && e.target.closest ? e.target.closest('[data-track-module]') : null;
+            if (!btn) return;
+            pendingTrackModuleType = btn.getAttribute('data-track-module');
+            e.preventDefault();
+        }, { passive: false });
+        window.addEventListener('pointerup', function(e) {
+            if (!pendingTrackModuleType) return;
+            const type = pendingTrackModuleType;
+            pendingTrackModuleType = null;
+            const rect = canvas.getBoundingClientRect();
+            if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) return;
+            const world = toWorld(e.clientX - rect.left, e.clientY - rect.top);
+            let best = null, bestIdx = -1;
+            fixtures.forEach(function(f, i) {
+                if (!f || !((f.type === 'strip' || f.type === 'track') && f.points && f.points.length >= 2)) return;
+                if (f.type !== 'track' && !/трек|track/i.test(f.material || '')) return;
+                const pr = projectPointToTrack(f, world);
+                if (pr && (!best || pr.distance < best.distance)) { best = pr; bestIdx = i; }
+            });
+            if (!best || best.distance > 34 / Math.max(camera.zoom, 0.01)) {
+                showToast('Отпустите модуль прямо на магнитной шине', 1800); return;
+            }
+            const f = fixtures[bestIdx], modules = ensureTrackModules(f);
+            if (modules.length >= 24) { showToast('Максимум 24 модуля на одной шине', 1800); return; }
+            pushLightingUndo(snapshotFixtures());
+            modules.push({ id: modules.length + 1, type: type, position: Math.max(0.005, Math.min(0.995, best.position)), aim: 0 });
+            modules.sort((a,b) => a.position - b.position);
+            modules.forEach((m,i) => { m.id = i + 1; });
+            selectedFixtureIdx = bestIdx; updateFixtureList(); draw();
+            showToast('Модуль добавлен в шину', 1400);
+        }, true); // { x, y, text } screen space for overlay
 
         function hitTestFixture(worldPos) {
             const hitR = 18 / Math.max(camera.zoom, 0.01);
@@ -3568,6 +3609,8 @@
         }
 
         function updateStripMiniPanel() {
+            const palette = document.getElementById('track-module-palette');
+            if (palette) palette.style.display = /трек|track/i.test(selectedStripMaterial || '') ? 'flex' : 'none';
             const live = document.getElementById('strip-live-len-mini');
             const inp = document.getElementById('strip-length-input-mini');
             if (live) live.innerText = stripPreviewLen.toFixed(1);
@@ -4048,7 +4091,7 @@
                 const count = Math.max(1, Math.min(24, Math.floor(length / spacing)));
                 f.track_modules = Array.from({ length: count }, (_, i) => ({
                     id: i + 1,
-                    type: ['spot', 'linear', 'pendant'].includes(f.track_module_type) ? f.track_module_type : 'spot',
+                    type: ['spot', 'linear', 'pendant', 'corner'].includes(f.track_module_type) ? f.track_module_type : 'spot',
                     position: (i + 1) / (count + 1)
                 }));
             }
@@ -4057,7 +4100,7 @@
                 if (!m || typeof m !== 'object') f.track_modules[i] = { id: i + 1, type: 'spot', position: (i + 1) / (f.track_modules.length + 1) };
                 else {
                     m.id = i + 1;
-                    if (!['spot', 'linear', 'pendant'].includes(m.type)) m.type = 'spot';
+                    if (!['spot', 'linear', 'pendant', 'corner'].includes(m.type)) m.type = 'spot';
                     if (!Number.isFinite(Number(m.position))) m.position = (i + 1) / (f.track_modules.length + 1);
                     if (!Number.isFinite(Number(m.aim))) m.aim = 0;
                 }
@@ -4080,7 +4123,7 @@
 
         function setTrackModuleType(fixtureIdx, moduleIdx, type) {
             const f = fixtures[fixtureIdx];
-            if (!f || !['spot', 'linear', 'pendant'].includes(type)) return;
+            if (!f || !['spot', 'linear', 'pendant', 'corner'].includes(type)) return;
             pushLightingUndo(snapshotFixtures());
             const modules = ensureTrackModules(f);
             if (!modules[moduleIdx]) return;
@@ -4130,7 +4173,7 @@
                     t = `💡 ${f.material || 'Полоса'} ${f.label}: ${f.length_cm || '?'} см`;
                     if (/трек|track/i.test(f.material || '')) {
                         const modules = ensureTrackModules(f);
-                        const moduleRows = modules.map((m, mi) => `<div style="margin:3px 0 7px 12px;padding:4px 5px;border-left:2px solid #d5dde7;"><label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#566174;">Модуль ${mi + 1}<select onchange="setTrackModuleType(${idx},${mi},this.value)" style="flex:1;min-width:0;padding:3px;border:1px solid #ccd4df;border-radius:4px;font-size:10px;"><option value="spot" ${m.type === 'spot' ? 'selected' : ''}>Спот</option><option value="linear" ${m.type === 'linear' ? 'selected' : ''}>Линейный</option><option value="pendant" ${m.type === 'pendant' ? 'selected' : ''}>Подвес</option></select></label><label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#566174;">Положение <input type="range" min="1" max="99" step="1" value="${Math.round((Number(m.position) || 0.5) * 100)}" onchange="setTrackModulePosition(${idx},${mi},this.value)" style="flex:1;min-width:0;"><span style="width:34px;text-align:right;">${Math.round((Number(m.position) || 0.5) * 100)}%</span></label>${m.type === 'spot' ? `<label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#566174;">Наклон <input type="range" min="-45" max="45" step="5" value="${Number(m.aim) || 0}" oninput="setTrackModuleAim(${idx},${mi},this.value)" style="flex:1;min-width:0;"><span style="width:32px;text-align:right;">${Number(m.aim) || 0}°</span></label>` : ''}</div>`).join('');
+                        const moduleRows = modules.map((m, mi) => `<div style="margin:3px 0 7px 12px;padding:4px 5px;border-left:2px solid #d5dde7;"><label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#566174;">Модуль ${mi + 1}<select onchange="setTrackModuleType(${idx},${mi},this.value)" style="flex:1;min-width:0;padding:3px;border:1px solid #ccd4df;border-radius:4px;font-size:10px;"><option value="spot" ${m.type === 'spot' ? 'selected' : ''}>Спот</option><option value="linear" ${m.type === 'linear' ? 'selected' : ''}>Линейный</option><option value="pendant" ${m.type === 'pendant' ? 'selected' : ''}>Подвес</option><option value="corner" ${m.type === 'corner' ? 'selected' : ''}>Угловой LED</option></select></label><label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#566174;">Положение <input type="range" min="1" max="99" step="1" value="${Math.round((Number(m.position) || 0.5) * 100)}" onchange="setTrackModulePosition(${idx},${mi},this.value)" style="flex:1;min-width:0;"><span style="width:34px;text-align:right;">${Math.round((Number(m.position) || 0.5) * 100)}%</span></label>${m.type === 'spot' ? `<label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#566174;">Наклон <input type="range" min="-45" max="45" step="5" value="${Number(m.aim) || 0}" oninput="setTrackModuleAim(${idx},${mi},this.value)" style="flex:1;min-width:0;"><span style="width:32px;text-align:right;">${Number(m.aim) || 0}°</span></label>` : ''}</div>`).join('');
                         t += `<div style="margin-top:4px;"><div style="display:flex;align-items:center;gap:5px;margin-left:12px;"><button type="button" onclick="changeTrackModuleCount(${idx},-1)" style="padding:2px 8px;">−</button><span style="font-size:10px;color:#566174;">Модулей: ${modules.length}</span><button type="button" onclick="changeTrackModuleCount(${idx},1)" style="padding:2px 8px;">+</button></div>${moduleRows}</div>`;
                     }
                 }
@@ -6030,6 +6073,10 @@ function getCurrentCeilingPayload() {
                                     ctx.beginPath(); ctx.rect(-17,-5,34,10); ctx.fill(); ctx.stroke();
                                     ctx.fillStyle='#fff0b8'; ctx.fillRect(-13,-2.1,26,4.2);
                                     ctx.strokeStyle='rgba(255,255,255,.85)'; ctx.lineWidth=0.8; ctx.strokeRect(-13,-2.1,26,4.2);
+                                } else if(module.type==='corner') {
+                                    ctx.strokeStyle=activeModule?'#00a8ff':(selected?'#1683e8':'#263746'); ctx.lineWidth=4; ctx.lineCap='square';
+                                    ctx.beginPath(); ctx.moveTo(-8,-5); ctx.lineTo(7,-5); ctx.lineTo(7,8); ctx.stroke();
+                                    ctx.strokeStyle='#fff0b8'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(-6,-5); ctx.lineTo(7,-5); ctx.lineTo(7,6); ctx.stroke();
                                 } else if(module.type==='pendant') {
                                     ctx.fillStyle='#8fd3ff'; ctx.strokeStyle=activeModule?'#00a8ff':(selected?'#1683e8':'#263746'); ctx.lineWidth=activeModule?3:2;
                                     ctx.beginPath(); ctx.arc(0,0,7,0,Math.PI*2); ctx.fill(); ctx.stroke();
@@ -6204,7 +6251,7 @@ function getCurrentCeilingPayload() {
         }
 
         </script>
-        <script src="draw3d.js?v=20261224-track-finish-fix-v10"></script>
+        <script src="draw3d.js?v=20261224-track-modules-flush-palette-v11"></script>
         <!-- 3D-модуль вынесен в draw3d.js (не встраивать обратно целиком) -->
         <script>
         // ---- Каталог карнизов из URL (?cornices=Имя1|Имя2) ----
