@@ -1518,31 +1518,27 @@
             showToast('Модуль добавлен в шину', 1400);
             return true;
         }
-        document.addEventListener('pointerdown', function(e) {
+        // Надёжный сценарий для мыши и сенсорного экрана:
+        // сначала выбрать тип модуля, затем одним нажатием указать место на шине.
+        // Не используем HTML drag-and-drop: мобильные WebView часто теряют pointer capture.
+        document.addEventListener('click', function(e) {
             const btn = e.target && e.target.closest ? e.target.closest('[data-track-module]') : null;
             if (!btn) return;
             pendingTrackModuleType = btn.getAttribute('data-track-module');
-        }, { passive: true });
-        window.addEventListener('pointerup', function(e) {
-            if (!pendingTrackModuleType) return;
-            const rect = canvas.getBoundingClientRect();
-            if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
-                if (placeTrackModuleAtClientPoint(e.clientX, e.clientY)) {
-                    e.preventDefault();
-                    e.stopImmediatePropagation();
-                }
-            }
+            document.querySelectorAll('[data-track-module]').forEach(function(b) {
+                b.style.outline = b === btn ? '2px solid #1683e8' : '';
+            });
+            showToast('Выбран модуль: ' + btn.textContent.trim() + '. Нажмите на шину на чертеже.', 2600);
+            e.preventDefault();
+            e.stopPropagation();
         }, true);
-        document.addEventListener('click', function(e) {
-            const btn = e.target && e.target.closest ? e.target.closest('[data-track-module]') : null;
-            if (btn) {
-                pendingTrackModuleType = btn.getAttribute('data-track-module');
-                showToast('Теперь нажмите на нужное место шины', 1800);
-                return;
-            }
-            if (!pendingTrackModuleType || !canvas.contains(e.target)) return;
-            if (placeTrackModuleAtClientPoint(e.clientX, e.clientY)) {
-                e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+        canvas.addEventListener('pointerdown', function(e) {
+            if (!pendingTrackModuleType) return;
+            const placed = placeTrackModuleAtClientPoint(e.clientX, e.clientY);
+            if (placed) {
+                document.querySelectorAll('[data-track-module]').forEach(function(b) { b.style.outline = ''; });
+                e.preventDefault();
+                e.stopImmediatePropagation();
             }
         }, true); // { x, y, text } screen space for overlay
 
@@ -6275,7 +6271,7 @@ function getCurrentCeilingPayload() {
         }
 
         </script>
-        <script src="draw3d.js?v=20261224-track-light-realfix-v14"></script>
+        <script src="draw3d.js?v=20261224-track-rebuild-v15"></script>
         <!-- 3D-модуль вынесен в draw3d.js (не встраивать обратно целиком) -->
         <script>
         // ---- Каталог карнизов из URL (?cornices=Имя1|Имя2) ----
