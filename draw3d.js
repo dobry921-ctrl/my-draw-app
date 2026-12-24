@@ -3180,6 +3180,7 @@
                                     trackModuleMat
                                 );
                                 housing.position.y = -(drop + (isPendant ? 0.065 : 0));
+                                if (!isPendant) housing.rotation.z = (Math.max(-45, Math.min(45, Number(trackModule.aim) || 0)) * Math.PI) / 180;
                                 module.add(housing);
                                 if (isPendant) {
                                     const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.002, 0.20, 6), trackContactMat);
@@ -3188,6 +3189,7 @@
                                 }
                                 lens = new THREE.Mesh(new THREE.CircleGeometry(isPendant ? 0.038 : 0.029, 20), trackLensMat);
                                 lens.position.y = -(drop + (isPendant ? 0.135 : 0.115));
+                                if (!isPendant) lens.rotation.z = (Math.max(-45, Math.min(45, Number(trackModule.aim) || 0)) * Math.PI) / 180;
                             }
                             if (moduleType !== 'linear') lens.rotation.x = Math.PI / 2;
                             module.add(lens);
