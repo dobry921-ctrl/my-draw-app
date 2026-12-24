@@ -1444,6 +1444,9 @@
         let isDragging = false, lastPanPos = null, initialPinchDist = null, initialZoom = 1;
         let dragFixture = null; // { idx, grabDx, grabDy, liveOffsets }
         let dragLiveLabel = null;
+        // Жест фиксируется при pointerdown: drag светильника не превращается в pan.
+        let activeGesture = null; // 'fixture' | 'pan' | 'pinch'
+        let activeDragPointerId = null;
 
         function trackPointAtFraction(f, fraction) {
             if (!f || !Array.isArray(f.points) || f.points.length < 2) return null;
@@ -1654,12 +1657,15 @@
         }
 
         canvas.addEventListener('pointerdown', e => {
+            if (activePointers.some(p => p.id === e.pointerId)) return;
             activePointers.push({ id: e.pointerId, x: e.clientX, y: e.clientY });
             if (activePointers.length === 1) {
                 lastPanPos = { x: e.clientX, y: e.clientY };
                 isDragging = false;
                 dragFixture = null;
                 dragLiveLabel = null;
+                activeGesture = 'pan';
+                activeDragPointerId = null;
                 // захват светильника/полосы в режиме монтажа
                 if (state === 'INSTALL' && installMode === 'lighting' && fixtures.length) {
                     const rect = canvas.getBoundingClientRect();
@@ -1712,6 +1718,8 @@
                             };
                         }
                         isDragging = true;
+                        activeGesture = 'fixture';
+                        activeDragPointerId = e.pointerId;
                         lockScrollForDrag(true);
                         try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
                         applyFixtureDrag(worldPos);
@@ -1719,6 +1727,8 @@
                     }
                 }
             } else if (activePointers.length === 2) {
+                activeGesture = 'pinch';
+                activeDragPointerId = null;
                 dragFixture = null;
                 dragLiveLabel = null;
                 lockScrollForDrag(false);
@@ -1730,7 +1740,7 @@
             let idx = activePointers.findIndex(p => p.id === e.pointerId);
             if (idx !== -1) { activePointers[idx].x = e.clientX; activePointers[idx].y = e.clientY; }
             if (activePointers.length === 1) {
-                if (dragFixture) {
+                if (activeGesture === 'fixture' && dragFixture && e.pointerId === activeDragPointerId) {
                     e.preventDefault();
                     isDragging = true;
                     const rect = canvas.getBoundingClientRect();
@@ -1739,6 +1749,8 @@
                     draw();
                     return;
                 }
+                // Pan разрешён только для жеста, начатого на пустом месте.
+                if (activeGesture !== 'pan') return;
                 let dx = e.clientX - lastPanPos.x, dy = e.clientY - lastPanPos.y;
                 if (Math.hypot(dx, dy) > 5) isDragging = true;
                 if (isDragging) {
@@ -1767,7 +1779,7 @@
         const handlePointerEnd = (e) => {
             let idx = activePointers.findIndex(p => p.id === e.pointerId);
             if (idx !== -1) {
-                if (dragFixture) {
+                if (dragFixture && (activeDragPointerId == null || e.pointerId === activeDragPointerId)) {
                     const di = dragFixture.idx;
                     const f = fixtures[di];
                     // удаление: вынесли за контур
@@ -1791,11 +1803,24 @@
                 }
                 activePointers.splice(idx, 1);
             }
+            if (e.pointerId === activeDragPointerId || activePointers.length === 0) {
+                dragFixture = null;
+                dragLiveLabel = null;
+                activeDragPointerId = null;
+                lockScrollForDrag(false);
+            }
             if (activePointers.length < 2) initialPinchDist = null;
-            if (activePointers.length === 1) lastPanPos = { x: activePointers[0].x, y: activePointers[0].y };
+            if (activePointers.length === 1) {
+                lastPanPos = { x: activePointers[0].x, y: activePointers[0].y };
+                if (activeGesture === 'pinch') activeGesture = null;
+            } else if (activePointers.length === 0) {
+                activeGesture = null;
+            }
         };
-        canvas.addEventListener('pointerup', handlePointerEnd);
-        canvas.addEventListener('pointercancel', handlePointerEnd);
+        // Завершение слушаем на window, чтобы не потерять pointerup/cancel в WebView.
+        window.addEventListener('pointerup', handlePointerEnd, true);
+        window.addEventListener('pointercancel', handlePointerEnd, true);
+        canvas.addEventListener('lostpointercapture', handlePointerEnd);
 
         // Блокировка свайпа Telegram / overscroll при перетаскивании света
         document.addEventListener('touchmove', function (e) {
