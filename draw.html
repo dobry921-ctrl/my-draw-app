@@ -1675,8 +1675,9 @@
                             pushLightingUndo(snapshotFixtures());
                             dragFixture = { idx: hit.idx, mode: 'trackModule', moduleIdx: hit.moduleIdx };
                         } else if (hit.mode === 'point') {
-                            if (f.rowId != null) {
-                                // Равномерный ряд — тащим все точки ряда
+                            if (f.rowId != null && e.shiftKey) {
+                                // Групповое перемещение ряда — только с Shift.
+                                // Обычное перетаскивание всегда двигает выбранный спот отдельно.
                                 const bases = [];
                                 fixtures.forEach((fi, i) => {
                                     if (fi && fi.rowId === f.rowId && fi.x != null) {
@@ -5989,18 +5990,19 @@ function getCurrentCeilingPayload() {
                                 const mp=trackPointAtFraction(f,module.position); if(!mp)return;
                                 const spm=toScreen(mp.x,mp.y), dir=trackDirectionAtFraction(f,module.position);
                                 const rot=Math.atan2(dir.y,dir.x), selected=selectedFixtureIdx===fixtures.indexOf(f);
+                                const activeModule=!!(dragFixture && dragFixture.mode==='trackModule' && dragFixture.idx===fixtures.indexOf(f) && dragFixture.moduleIdx===moduleIdx);
                                 ctx.save(); ctx.translate(spm.x,spm.y); ctx.rotate(rot);
                                 if(module.type==='linear') {
-                                    ctx.fillStyle='rgba(20,25,31,.96)'; ctx.strokeStyle=selected?'#1683e8':'#111820'; ctx.lineWidth=2;
+                                    ctx.fillStyle='rgba(20,25,31,.96)'; ctx.strokeStyle=activeModule?'#00a8ff':(selected?'#1683e8':'#111820'); ctx.lineWidth=activeModule?3:2;
                                     ctx.beginPath(); ctx.rect(-17,-5,34,10); ctx.fill(); ctx.stroke();
                                     ctx.fillStyle='#fff0b8'; ctx.fillRect(-13,-2.1,26,4.2);
                                     ctx.strokeStyle='rgba(255,255,255,.85)'; ctx.lineWidth=0.8; ctx.strokeRect(-13,-2.1,26,4.2);
                                 } else if(module.type==='pendant') {
-                                    ctx.fillStyle='#8fd3ff'; ctx.strokeStyle=selected?'#1683e8':'#263746'; ctx.lineWidth=2;
+                                    ctx.fillStyle='#8fd3ff'; ctx.strokeStyle=activeModule?'#00a8ff':(selected?'#1683e8':'#263746'); ctx.lineWidth=activeModule?3:2;
                                     ctx.beginPath(); ctx.arc(0,0,7,0,Math.PI*2); ctx.fill(); ctx.stroke();
                                     ctx.strokeStyle='#263746'; ctx.beginPath(); ctx.moveTo(0,-6); ctx.lineTo(0,-12); ctx.stroke();
                                 } else {
-                                    ctx.fillStyle='#fff'; ctx.strokeStyle=selected?'#1683e8':'#252a31'; ctx.lineWidth=2;
+                                    ctx.fillStyle='#fff'; ctx.strokeStyle=activeModule?'#00a8ff':(selected?'#1683e8':'#252a31'); ctx.lineWidth=activeModule?3:2;
                                     ctx.beginPath(); ctx.arc(0,0,7,0,Math.PI*2); ctx.fill(); ctx.stroke();
                                     ctx.fillStyle='#20252b'; ctx.font='bold 8px Arial'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('S',0,0);
                                 }
