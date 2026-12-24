@@ -3169,13 +3169,22 @@
                             let lens;
                             if (moduleType === 'linear') {
                                 // Линейный LED-модуль — длинный прямоугольный светильник, не цилиндрический спот.
-                                const linearBody = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.032, 0.046), trackModuleMat);
-                                linearBody.position.y = -0.019;
+                                // Длинный линейный светильник: отдельный корпус и широкая опаловая линза.
+                                const linearBodyMat = new THREE.MeshStandardMaterial({ color: 0x343941, roughness: 0.34, metalness: 0.58 });
+                                const linearBody = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.040, 0.034), linearBodyMat);
+                                linearBody.position.y = -0.026;
                                 module.add(linearBody);
-                                const endCapMat = new THREE.MeshStandardMaterial({ color: 0x111316, roughness: 0.42, metalness: 0.62 });
-                                [-0.205, 0.205].forEach(function (x) { const cap = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.027, 0.048), endCapMat); cap.position.set(x, -0.019, 0); module.add(cap); });
-                                lens = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.004, 0.032), trackLensMat);
-                                lens.position.set(0, -0.037, 0);
+                                const endCapMat = new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.38, metalness: 0.68 });
+                                [-0.164, 0.164].forEach(function (x) {
+                                    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.034, 0.038), endCapMat);
+                                    cap.position.set(x, -0.026, 0); module.add(cap);
+                                });
+                                const diffuserMat = new THREE.MeshStandardMaterial({
+                                    color: 0xfff4d2, emissive: 0xffdf9a, emissiveIntensity: 2.1,
+                                    roughness: 0.24, metalness: 0.02
+                                });
+                                lens = new THREE.Mesh(new THREE.BoxGeometry(0.292, 0.006, 0.025), diffuserMat);
+                                lens.position.set(0, -0.049, 0);
                             } else {
                                 const isPendant = moduleType === 'pendant';
                                 const drop = isPendant ? 0.24 : 0.064;
