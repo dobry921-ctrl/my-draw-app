@@ -3996,7 +3996,15 @@
                 wall_offsets: offsets,
                 x: stripDraft[0].x,
                 y: stripDraft[0].y,
-                material: selectedStripMaterial || 'Световая полоса'
+                material: selectedStripMaterial || 'Световая полоса',
+                // Важно: finishStrip — основной путь завершения построения.
+                // Сохраняем параметры магнитного трека так же, как в addStripFromPoints.
+                track_module_type: /трек|track/i.test(selectedStripMaterial || '')
+                    ? (document.getElementById('track-module-type')?.value || selectedTrackModuleType || 'spot')
+                    : undefined,
+                track_spacing_cm: /трек|track/i.test(selectedStripMaterial || '')
+                    ? Math.max(45, Math.min(200, Number(document.getElementById('track-module-spacing')?.value) || selectedTrackModuleSpacing || 90))
+                    : undefined
             });
             stripDraft = [];
             stripPreviewLen = 0;
