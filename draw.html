@@ -318,7 +318,8 @@
             .client-step { font-size:9px; }
         }
 
-</style>
+.track-module-drag{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;}
+    </style>
 
     <!-- PBR-движок интерьерной сцены. Механика редактора чертежа остаётся отдельной. -->
     <!-- Three.js загружается существующим loadThreeJs() из draw3d.js. -->
@@ -3831,6 +3832,7 @@
             const spacingInput = document.getElementById('track-module-spacing');
             if (typeInput) selectedTrackModuleType = typeInput.value || 'spot';
             if (spacingInput) selectedTrackModuleSpacing = Math.max(45, Math.min(200, Number(spacingInput.value) || 90));
+            updateStripMiniPanel();
             draw();
         }
 
