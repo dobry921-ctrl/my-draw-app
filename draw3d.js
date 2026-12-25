@@ -3958,15 +3958,23 @@
                 showToast('Мебель: ' + (e && e.message ? e.message : 'ошибка'), 3500);
             });
 
+            const ceilingBaseColor = ceilMat.color.clone();
+
             function updateNightCeilingAppearance() {
                 if (!ceilMat) return;
                 const anyCeilingLightOn = Object.values(lightKindState).some(Boolean);
                 const active = isNight && anyCeilingLightOn;
-                // Не создаём дополнительный источник света: слегка возвращаем естественный
-                // оттенок и яркость самого полотна, не подсвечивая потолок отдельным прожектором.
+
+                // Полотно не является источником света. Ночью при включённых
+                // светильниках делаем его нейтральным светло-серым, без эмиссии.
                 if (ceilMat.emissive) {
-                    ceilMat.emissive.setHex(active ? 0x24211c : 0x000000);
-                    ceilMat.emissiveIntensity = active ? 0.22 : 0;
+                    ceilMat.emissive.setHex(0x000000);
+                    ceilMat.emissiveIntensity = 0;
+                }
+                if (active) {
+                    ceilMat.color.copy(ceilingBaseColor).multiplyScalar(0.82);
+                } else {
+                    ceilMat.color.copy(ceilingBaseColor);
                 }
                 ceilMat.needsUpdate = true;
             }
