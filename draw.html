@@ -690,19 +690,20 @@
         <div class="panel-title">Добавьте свет и оформление</div>
         <div class="hint">Добавьте нужные детали на чертеже. Можно пропустить этот шаг, если пока не определились.</div>
         <div class="install-modes">
-            <button type="button" class="install-mode-btn active" id="imode-profile" onclick="setInstallMode('profile')">Край потолка</button>
+            <button type="button" class="install-mode-btn active" id="imode-profile" onclick="setInstallMode('profile')">Профиль</button>
             <button type="button" class="install-mode-btn" id="imode-lighting" onclick="setInstallMode('lighting')">Освещение</button>
             <button type="button" class="install-mode-btn" id="imode-cornice" onclick="setInstallMode('cornice')">Карниз</button>
         </div>
         <div id="install-hint" class="hint">Выберите профиль, затем тапните стороны. Если стороны не указаны — профиль на все.</div>
 
                 <div id="profile-tools" style="display:block;">
-            <div class="field-label">Тип профиля (справочник бота)</div>
+            <div class="field-label">Выберите профиль потолка</div>
             <select id="profile-select" class="catalog-select" onchange="selectProfileFromSelect()">
                 <option value="Стандартный">Стандартный</option>
                 <option value="Теневой">Теневой</option>
                 <option value="Парящий">Парящий</option>
             </select>
+            <div id="profile-description" role="status" style="margin:6px 0 8px;padding:9px 10px;background:#f4f7fb;border:1px solid #dce5ef;border-radius:8px;font-size:12px;line-height:1.45;color:#46566b;">Стандартный профиль: потолок примыкает к стене через тонкую декоративную вставку. Универсальный вариант с аккуратным завершением по периметру.</div>
             <div class="profile-pick" id="profile-pick" style="display:none;"></div>
             <button class="btn btn-outline" style="width:100%;margin-top:2px;padding:6px;" onclick="applyProfileToAll()">Применить ко всем сторонам</button>
         </div>
@@ -778,7 +779,7 @@
                 <div style="display:flex;gap:4px;margin-bottom:6px;">
                     <button type="button" class="btn btn-outline sp-shape-btn" data-shape="straight" style="flex:1;padding:6px 2px;font-size:0.75rem;" onclick="setStripPreciseShape('straight')">— Прямая</button>
                     <button type="button" class="btn btn-outline sp-shape-btn" data-shape="l" style="flex:1;padding:6px 2px;font-size:0.75rem;" onclick="setStripPreciseShape('l')">⌐ Г-образная</button>
-                    <button type="button" class="btn btn-outline sp-shape-btn" data-shape="u" style="flex:1;padding:6px 2px;font-size:0.75rem;" onclick="setStripPreciseShape('u')">⊔ П-образная</button>
+                    <button type="button" class="btn btn-outline sp-shape-btn" data-shape="square" style="flex:1;padding:6px 2px;font-size:0.75rem;" onclick="setStripPreciseShape('square')">□ Квадрат</button>
                     <button type="button" class="btn btn-outline" style="flex:0.8;padding:6px 2px;font-size:0.75rem;" onclick="setStripPreciseShape(null)">✋ Рука</button>
                 </div>
                 <div id="sp-fields" style="display:none;flex-direction:column;gap:6px;">
@@ -3439,6 +3440,11 @@
                 if (len2Row) len2Row.style.display = 'flex';
                 if (len2Label) len2Label.innerText = 'Плечо 2, см';
                 if (hint) hint.innerText = 'Тапните на чертеже угол комнаты (стык двух стен).';
+            } else if (shape === 'square') {
+                if (len1Label) len1Label.innerText = 'Ширина, см';
+                if (len2Row) len2Row.style.display = 'flex';
+                if (len2Label) len2Label.innerText = 'Глубина, см';
+                if (hint) hint.innerText = 'Тапните на стену, вдоль которой расположить фигуру. Укажите обе стороны.';
             } else if (shape === 'u') {
                 if (len1Label) len1Label.innerText = 'Длина по стене, см';
                 if (len2Row) len2Row.style.display = 'flex';
@@ -3496,6 +3502,23 @@
                     const P0 = { x: P1.x + dirPrev.x * len1, y: P1.y + dirPrev.y * len1 };
                     const P2 = { x: P1.x + dirNext.x * len2, y: P1.y + dirNext.y * len2 };
                     pts = [P0, P1, P2];
+                } else if (stripPreciseShape === 'square') {
+                    if (stripPreciseAnchor.type !== 'edge') { showToast('Тапните стену комнаты', 2000); return; }
+                    if (!Number.isFinite(len2) || len2 <= 0) { showToast('Укажите глубину фигуры', 2500); return; }
+                    const ei = stripPreciseAnchor.idx;
+                    const a = points[ei], b = points[(ei + 1) % n];
+                    const dx = b.x - a.x, dy = b.y - a.y;
+                    const wallLen = Math.hypot(dx, dy) || 1;
+                    const along = vNorm(dx, dy);
+                    const inward = inwardNormalForSegment(a, b, centroid);
+                    const width = Math.min(len1, Math.max(10, wallLen - 4));
+                    const start = (wallLen - width) / 2;
+                    const depth = len2;
+                    const p0 = { x: a.x + along.x * start + inward.x * offset, y: a.y + along.y * start + inward.y * offset };
+                    const p1 = { x: p0.x + along.x * width, y: p0.y + along.y * width };
+                    const p2 = { x: p1.x + inward.x * depth, y: p1.y + inward.y * depth };
+                    const p3 = { x: p0.x + inward.x * depth, y: p0.y + inward.y * depth };
+                    pts = [p0, p1, p2, p3, p0];
                 } else if (stripPreciseShape === 'u') {
                     if (stripPreciseAnchor.type !== 'edge') { showToast('Тапните заднюю стену', 2000); return; }
                     if (!Number.isFinite(len2) || len2 < 0) { showToast('Укажите длину бокового плеча', 2500); return; }
@@ -3990,7 +4013,22 @@
         }
         function selectProfileFromSelect() {
             var sel = document.getElementById('profile-select');
-            if (sel && sel.value) selectProfileBrush(sel.value, null);
+            if (sel && sel.value) {
+                selectProfileBrush(sel.value, null);
+                updateProfileDescription();
+            }
+        }
+
+        function updateProfileDescription() {
+            const sel = document.getElementById('profile-select');
+            const box = document.getElementById('profile-description');
+            if (!sel || !box) return;
+            const descriptions = {
+                'Стандартный': 'Стандартный профиль: потолок примыкает к стене через тонкую декоративную вставку. Универсальный вариант с аккуратным завершением по периметру.',
+                'Теневой': 'Теневой профиль: между стеной и потолком остаётся ровный тёмный зазор. Получается эффект «парения» без подсветки и без потолочного плинтуса.',
+                'Парящий': 'Парящий профиль: по периметру остаётся ниша для LED-подсветки. Свет направлен на стену и создаёт световой контур вокруг потолка.'
+            };
+            box.textContent = descriptions[sel.value] || 'Выберите тип профиля, чтобы посмотреть его особенности.';
         }
 
         function applyProfileToAll() {
