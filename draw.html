@@ -1518,22 +1518,42 @@
             showToast('Модуль добавлен в шину', 1400);
             return true;
         }
-        // Надёжный сценарий для мыши и сенсорного экрана:
-        // сначала выбрать тип модуля, затем одним нажатием указать место на шине.
-        // Не используем HTML drag-and-drop: мобильные WebView часто теряют pointer capture.
+        // Можно перетащить кнопку на шину либо выбрать тип и нажать на шину.
+        let trackModulePointerDrag = null;
+        document.addEventListener('pointerdown', function(e) {
+            const btn = e.target && e.target.closest ? e.target.closest('[data-track-module]') : null;
+            if (!btn) return;
+            trackModulePointerDrag = { type: btn.getAttribute('data-track-module'), pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, moved: false };
+            pendingTrackModuleType = trackModulePointerDrag.type;
+            try { btn.setPointerCapture(e.pointerId); } catch (err) {}
+            e.preventDefault();
+        }, true);
+        document.addEventListener('pointermove', function(e) {
+            if (!trackModulePointerDrag || e.pointerId !== trackModulePointerDrag.pointerId) return;
+            if (Math.hypot(e.clientX - trackModulePointerDrag.startX, e.clientY - trackModulePointerDrag.startY) > 7) trackModulePointerDrag.moved = true;
+        }, true);
+        document.addEventListener('pointerup', function(e) {
+            if (!trackModulePointerDrag || e.pointerId !== trackModulePointerDrag.pointerId) return;
+            const drag = trackModulePointerDrag;
+            trackModulePointerDrag = null;
+            if (drag.moved) {
+                const rect = canvas.getBoundingClientRect();
+                if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+                    placeTrackModuleAtClientPoint(e.clientX, e.clientY);
+                }
+            }
+        }, true);
         document.addEventListener('click', function(e) {
             const btn = e.target && e.target.closest ? e.target.closest('[data-track-module]') : null;
             if (!btn) return;
             pendingTrackModuleType = btn.getAttribute('data-track-module');
-            document.querySelectorAll('[data-track-module]').forEach(function(b) {
-                b.style.outline = b === btn ? '2px solid #1683e8' : '';
-            });
-            showToast('Выбран модуль: ' + btn.textContent.trim() + '. Нажмите на шину на чертеже.', 2600);
+            document.querySelectorAll('[data-track-module]').forEach(function(b) { b.style.outline = b === btn ? '2px solid #1683e8' : ''; });
+            showToast('Выбран модуль: ' + btn.textContent.trim() + '. Нажмите на шину или перетащите модуль на неё.', 2600);
             e.preventDefault();
             e.stopPropagation();
         }, true);
         canvas.addEventListener('pointerdown', function(e) {
-            if (!pendingTrackModuleType) return;
+            if (!pendingTrackModuleType || trackModulePointerDrag) return;
             const placed = placeTrackModuleAtClientPoint(e.clientX, e.clientY);
             if (placed) {
                 document.querySelectorAll('[data-track-module]').forEach(function(b) { b.style.outline = ''; });
@@ -1837,7 +1857,9 @@
             }
         });
         const handlePointerEnd = (e) => {
+            // Защита от повторного завершения одного pointer в Telegram WebView.
             let idx = activePointers.findIndex(p => p.id === e.pointerId);
+            if (idx === -1) return;
             if (idx !== -1) {
                 if (dragFixture && (activeDragPointerId == null || e.pointerId === activeDragPointerId)) {
                     const di = dragFixture.idx;
@@ -1880,7 +1902,7 @@
         // Завершение слушаем на window, чтобы не потерять pointerup/cancel в WebView.
         window.addEventListener('pointerup', handlePointerEnd, true);
         window.addEventListener('pointercancel', handlePointerEnd, true);
-        canvas.addEventListener('lostpointercapture', handlePointerEnd);
+        // pointerup/pointercancel на window завершают жест; lostpointercapture не дублирует его.
 
         // Блокировка свайпа Telegram / overscroll при перетаскивании света
         document.addEventListener('touchmove', function (e) {
@@ -6271,7 +6293,7 @@ function getCurrentCeilingPayload() {
         }
 
         </script>
-        <script src="draw3d.js?v=20261224-track-rebuild-v16"></script>
+        <script src="draw3d.js?v=20261225-track-gesture-v17"></script>
         <!-- 3D-модуль вынесен в draw3d.js (не встраивать обратно целиком) -->
         <script>
         // ---- Каталог карнизов из URL (?cornices=Имя1|Имя2) ----
