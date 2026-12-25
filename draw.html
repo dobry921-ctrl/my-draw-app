@@ -1512,13 +1512,14 @@
             if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return false;
             const type = pendingTrackModuleType;
             const world = toWorld(clientX - rect.left, clientY - rect.top);
-            let best = null, bestIdx = -1;
-            fixtures.forEach(function(f, i) {
-                if (!f || !((f.type === 'strip' || f.type === 'track') && f.points && f.points.length >= 2)) return;
-                if (f.type !== 'track' && !/трек|track/i.test(f.material || '')) return;
-                const pr = projectPointToTrack(f, world);
-                if (pr && (!best || pr.distance < best.distance)) { best = pr; bestIdx = i; }
-            });
+            // Установка выполняется только на той шине, в панели которой выбран тип.
+            const bestIdx = selectedFixtureIdx;
+            const fSelected = fixtures[bestIdx];
+            if (!fSelected || !((fSelected.type === 'strip' || fSelected.type === 'track') && /трек|track/i.test(fSelected.material || '') && fSelected.points && fSelected.points.length >= 2)) {
+                showToast('Выбранная магнитная шина не найдена. Выберите её в списке.', 2200);
+                return false;
+            }
+            const best = projectPointToTrack(fSelected, world);
             if (!best || best.distance > 42 / Math.max(camera.zoom, 0.01)) {
                 showToast('Нужно отпустить модуль непосредственно на линии шины', 1800); return false;
             }
@@ -1530,6 +1531,7 @@
                 showToast('В этом месте уже установлен модуль. Выберите другую точку шины.', 1800);
                 return false;
             }
+            f.track_modules_manual_v2 = true;
             modules.push({ id: modules.length + 1, type: type, position: Math.max(0.005, Math.min(0.995, best.position)), aim: 0 });
             modules.sort((a,b) => a.position - b.position);
             modules.forEach((m,i) => { m.id = i + 1; });
@@ -4155,11 +4157,14 @@
         }
 
         function ensureTrackModules(f) {
-            if (!Array.isArray(f.track_modules)) {
-                // Новая шина всегда создаётся пустой. Модули появляются только
-                // после явного выбора количества и ручного указания места на шине.
+            // До версии manual-v2 редактор автоматически записывал модули с равным шагом.
+            // Старые массивы не считаем ручной установкой: очищаем их один раз,
+            // иначе 3D продолжает показывать прежнюю случайную расстановку из сохранения.
+            if (!f.track_modules_manual_v2) {
                 f.track_modules = [];
+                f.track_modules_manual_v2 = true;
             }
+            if (!Array.isArray(f.track_modules)) f.track_modules = [];
             f.track_modules = f.track_modules.slice(0, 24);
             f.track_modules.forEach((m, i) => {
                 if (!m || typeof m !== 'object') f.track_modules[i] = { id: i + 1, type: 'spot', position: (i + 1) / (f.track_modules.length + 1) };
@@ -4178,6 +4183,7 @@
             if (!f) return;
             pushLightingUndo(snapshotFixtures());
             f.track_modules = [];
+            f.track_modules_manual_v2 = true;
             if (selectedFixtureIdx === fixtureIdx) {
                 pendingTrackModuleType = null;
                 pendingTrackModuleRemaining = 0;
@@ -6330,7 +6336,7 @@ function getCurrentCeilingPayload() {
         }
 
         </script>
-        <script src="draw3d.js?v=20261225-track-only-manual-v19"></script>
+        <script src="draw3d.js?v=20261225-track-manual-v20"></script>
         <!-- 3D-модуль вынесен в draw3d.js (не встраивать обратно целиком) -->
         <script>
         // ---- Каталог карнизов из URL (?cornices=Имя1|Имя2) ----
