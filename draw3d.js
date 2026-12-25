@@ -952,8 +952,8 @@
             renderer.setSize(W, H);
             // стартовые значения; адаптация в animate (этап 5)
             let _dprTarget = isMobile3d
-                ? 1.05
-                : Math.min(window.devicePixelRatio || 1, 1.75);
+                ? 1.25
+                : Math.min(window.devicePixelRatio || 1, 2.0);
             renderer.setPixelRatio(_dprTarget);
             // Реальные тени от геометрии комнаты и мебели. Разрешение адаптировано под Telegram/WebGL.
             renderer.shadowMap.enabled = true;
