@@ -1505,10 +1505,10 @@
                 if (pr && (!best || pr.distance < best.distance)) { best = pr; bestIdx = i; }
             });
             if (!best || best.distance > 42 / Math.max(camera.zoom, 0.01)) {
-                showToast('Нужно отпустить модуль на самой шине', 1800); return true;
+                showToast('Нужно отпустить модуль непосредственно на линии шины', 1800); return false;
             }
             const f = fixtures[bestIdx], modules = ensureTrackModules(f);
-            if (modules.length >= 24) { showToast('Максимум 24 модуля на одной шине', 1800); return true; }
+            if (modules.length >= 24) { showToast('Максимум 24 модуля на одной шине', 1800); return false; }
             pushLightingUndo(snapshotFixtures());
             modules.push({ id: modules.length + 1, type: type, position: Math.max(0.005, Math.min(0.995, best.position)), aim: 0 });
             modules.sort((a,b) => a.position - b.position);
@@ -1520,6 +1520,7 @@
         }
         // Можно перетащить кнопку на шину либо выбрать тип и нажать на шину.
         let trackModulePointerDrag = null;
+        let suppressTrackModuleClick = false;
         document.addEventListener('pointerdown', function(e) {
             const btn = e.target && e.target.closest ? e.target.closest('[data-track-module]') : null;
             if (!btn) return;
@@ -1537,6 +1538,7 @@
             const drag = trackModulePointerDrag;
             trackModulePointerDrag = null;
             if (drag.moved) {
+                suppressTrackModuleClick = true;
                 const rect = canvas.getBoundingClientRect();
                 if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
                     placeTrackModuleAtClientPoint(e.clientX, e.clientY);
@@ -1544,6 +1546,11 @@
             }
         }, true);
         document.addEventListener('click', function(e) {
+            if (suppressTrackModuleClick) {
+                suppressTrackModuleClick = false;
+                e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+                return;
+            }
             const btn = e.target && e.target.closest ? e.target.closest('[data-track-module]') : null;
             if (!btn) return;
             pendingTrackModuleType = btn.getAttribute('data-track-module');
