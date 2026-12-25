@@ -3120,7 +3120,7 @@
                             // Верхняя грань совпадает с плоскостью потолка, вниз выступает только 1.5 мм.
                             // Каждый сегмент строится независимо, поэтому трасса может пересекать
                             // сама себя и другие полосы под любым углом.
-                            const stripWidth = 0.012;
+                            const stripWidth = 0.03;
                             const stripThickness = 0.0015;
                             const mesh = new THREE.Mesh(
                                 new THREE.BoxGeometry(len + stripWidth * 0.15, stripThickness, stripWidth),
