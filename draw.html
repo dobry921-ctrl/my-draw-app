@@ -571,7 +571,13 @@
             </div>
 
             <div id="track-system-hint" style="display:none;font-size:11px;line-height:1.35;color:#596579;margin:-1px 0 6px 2px;">
-                Магнитный профиль 48 В: алюминиевая шина, контактный паз и съёмные LED-споты. Трасса строится по точкам.
+                Нарисуйте шину. Затем выберите модуль и нажмите на нужное место шины. Модули можно перетаскивать и удалять.
+            </div>
+            <div id="track-module-toolbar" style="display:none;gap:5px;flex-wrap:wrap;margin:5px 0 8px;padding:7px;background:#f4f7fb;border:1px solid #dce4ee;border-radius:8px;">
+                <button type="button" class="btn btn-outline" style="flex:1;min-width:85px;padding:8px 5px;font-size:12px;" onclick="armTrackModulePlacement(selectedFixtureIdx,'linear')">▰ Линейный</button>
+                <button type="button" class="btn btn-outline" style="flex:1;min-width:70px;padding:8px 5px;font-size:12px;" onclick="armTrackModulePlacement(selectedFixtureIdx,'spot')">● Спот</button>
+                <button type="button" class="btn btn-outline" style="flex:1;min-width:115px;padding:8px 5px;font-size:12px;" onclick="armTrackModulePlacement(selectedFixtureIdx,'linear_rotate')">↻ Линейный поворот</button>
+                <button type="button" class="btn btn-outline" style="flex:1;min-width:90px;padding:8px 5px;font-size:12px;color:#b42318;border-color:#e5a5a0;" onclick="armTrackModuleRemoval(selectedFixtureIdx)">✕ Удалить модуль</button>
             </div>
             <div id="track-module-options" style="display:none;gap:6px;align-items:center;margin:3px 0 7px;">
                 <label style="font-size:11px;color:#596579;flex:1;">Модуль</label>
@@ -1499,16 +1505,40 @@
         function armTrackModulePlacement(fixtureIdx, type) {
             const track = fixtures[fixtureIdx];
             if (!track || !((track.type === 'strip' || track.type === 'track') && /трек|track/i.test(track.material || ''))) {
-                showToast('Сначала постройте магнитную шину и выберите её в списке', 2200);
+                showToast('Сначала нарисуйте магнитную шину и завершите её', 2200);
+                return;
+            }
+            if (!['spot','linear','linear_rotate'].includes(type)) return;
+            selectedFixtureIdx = fixtureIdx;
+            pendingTrackModuleType = type;
+            pendingTrackModuleRemaining = 1;
+            showToast('Выбран модуль «' + ({spot:'Спот',linear:'Линейный',linear_rotate:'Линейный поворот'}[type]) + '». Нажмите на нужное место магнитной шины.', 3000);
+            draw();
+        }
+        function armTrackModuleRemoval(fixtureIdx) {
+            const track = fixtures[fixtureIdx];
+            if (!track || !((track.type === 'strip' || track.type === 'track') && /трек|track/i.test(track.material || ''))) {
+                showToast('Сначала нарисуйте и завершите магнитную шину', 2200);
                 return;
             }
             selectedFixtureIdx = fixtureIdx;
-            const input = document.getElementById('track-place-count-' + fixtureIdx);
-            const count = Math.max(1, Math.min(24, Math.floor(Number(input && input.value) || 1)));
-            pendingTrackModuleType = type;
-            pendingTrackModuleRemaining = count;
-            showToast('Выбран «' + ({spot:'Спот',linear:'Линейный',corner:'Угловой LED',pendant:'Подвес'}[type] || type) + '». Укажите ' + count + ' точек прямо на шине.', 3000);
+            pendingTrackModuleType = 'delete';
+            pendingTrackModuleRemaining = 1;
+            showToast('Нажмите на установленный модуль, чтобы удалить его.', 2600);
+        }
+        function removeTrackModule(fixtureIdx, moduleIdx) {
+            const f = fixtures[fixtureIdx];
+            if (!f) return;
+            const modules = ensureTrackModules(f);
+            if (!modules[moduleIdx]) return;
+            pushLightingUndo(snapshotFixtures());
+            modules.splice(moduleIdx, 1);
+            modules.forEach((m, i) => { m.id = i + 1; });
+            pendingTrackModuleType = null;
+            pendingTrackModuleRemaining = 0;
+            updateFixtureList();
             draw();
+            showToast('Модуль удалён', 1400);
         }
         function placeTrackModuleAtClientPoint(clientX, clientY) {
             if (!pendingTrackModuleType) return false;
@@ -1516,6 +1546,15 @@
             if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return false;
             const type = pendingTrackModuleType;
             const world = toWorld(clientX - rect.left, clientY - rect.top);
+            if (type === 'delete') {
+                const hit = hitTestFixture(world);
+                if (!hit || hit.mode !== 'trackModule' || hit.idx !== selectedFixtureIdx) {
+                    showToast('Нажмите непосредственно на модуль выбранной шины', 1800);
+                    return false;
+                }
+                removeTrackModule(hit.idx, hit.moduleIdx);
+                return true;
+            }
             // Установка выполняется только на той шине, в панели которой выбран тип.
             const bestIdx = selectedFixtureIdx;
             const fSelected = fixtures[bestIdx];
@@ -3685,7 +3724,9 @@
 
         function updateStripMiniPanel() {
             const palette = document.getElementById('track-module-palette');
-            if (palette) palette.style.display = /трек|track/i.test(selectedStripMaterial || '') ? 'flex' : 'none';
+            if (palette) palette.style.display = 'none';
+            const toolbar = document.getElementById('track-module-toolbar');
+            if (toolbar) toolbar.style.display = lightingSub === 'strip' && /трек|track/i.test(selectedStripMaterial || '') ? 'flex' : 'none';
             const live = document.getElementById('strip-live-len-mini');
             const inp = document.getElementById('strip-length-input-mini');
             if (live) live.innerText = stripPreviewLen.toFixed(1);
@@ -3901,7 +3942,9 @@
             const isTrack = !!(sel && /трек|track/i.test(sel.value));
             if (hint) hint.style.display = isTrack ? 'block' : 'none';
             const options = document.getElementById('track-module-options');
-            if (options) options.style.display = isTrack ? 'flex' : 'none';
+            if (options) options.style.display = 'none';
+            const toolbar = document.getElementById('track-module-toolbar');
+            if (toolbar) toolbar.style.display = isTrack && lightingSub === 'strip' ? 'flex' : 'none';
             const typeInput = document.getElementById('track-module-type');
             const spacingInput = document.getElementById('track-module-spacing');
             if (typeInput) selectedTrackModuleType = typeInput.value || 'spot';
@@ -3980,8 +4023,11 @@
             if (chRow) chRow.style.display = sub === 'chandelier' ? 'block' : 'none';
             if (stripRow) stripRow.style.display = sub === 'strip' ? 'flex' : 'none';
             const trackHint = document.getElementById('track-system-hint');
+            const trackToolbar = document.getElementById('track-module-toolbar');
             const stripTypeSelect = document.getElementById('strip-material-select');
-            if (trackHint) trackHint.style.display = (sub === 'strip' && stripTypeSelect && /трек|track/i.test(stripTypeSelect.value)) ? 'block' : 'none';
+            const isTrackSelected = sub === 'strip' && stripTypeSelect && /трек|track/i.test(stripTypeSelect.value);
+            if (trackHint) trackHint.style.display = isTrackSelected ? 'block' : 'none';
+            if (trackToolbar) trackToolbar.style.display = isTrackSelected ? 'flex' : 'none';
             const stripPreciseRow = document.getElementById('strip-precise-row');
             if (stripPreciseRow) stripPreciseRow.style.display = sub === 'strip' ? 'block' : 'none';
             if (sub !== 'strip') { stripPreciseShape = null; stripPreciseAnchor = null; }
@@ -4152,6 +4198,9 @@
             });
             stripDraft = [];
             stripPreviewLen = 0;
+            selectedFixtureIdx = fixtures.length - 1;
+            pendingTrackModuleType = null;
+            pendingTrackModuleRemaining = 0;
             if (inp) { inp.value = ''; delete inp.dataset.manual; }
             updateStripMiniPanel();
             updateFinishStripBtn();
@@ -4212,7 +4261,7 @@
 
         function setTrackModuleType(fixtureIdx, moduleIdx, type) {
             const f = fixtures[fixtureIdx];
-            if (!f || !['spot', 'linear', 'pendant', 'corner'].includes(type)) return;
+            if (!f || !['spot', 'linear', 'linear_rotate'].includes(type)) return;
             pushLightingUndo(snapshotFixtures());
             const modules = ensureTrackModules(f);
             if (!modules[moduleIdx]) return;
@@ -4262,8 +4311,8 @@
                     t = `💡 ${f.material || 'Полоса'} ${f.label}: ${f.length_cm || '?'} см`;
                     if (/трек|track/i.test(f.material || '')) {
                         const modules = ensureTrackModules(f);
-                        const moduleRows = modules.map((m, mi) => `<div style="margin:3px 0 7px 12px;padding:4px 5px;border-left:2px solid #d5dde7;"><label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#566174;">Модуль ${mi + 1}<select onchange="setTrackModuleType(${idx},${mi},this.value)" style="flex:1;min-width:0;padding:3px;border:1px solid #ccd4df;border-radius:4px;font-size:10px;"><option value="spot" ${m.type === 'spot' ? 'selected' : ''}>Спот</option><option value="linear" ${m.type === 'linear' ? 'selected' : ''}>Линейный</option><option value="pendant" ${m.type === 'pendant' ? 'selected' : ''}>Подвес</option><option value="corner" ${m.type === 'corner' ? 'selected' : ''}>Угловой LED</option></select></label><label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#566174;">Положение <input type="range" min="1" max="99" step="1" value="${Math.round((Number(m.position) || 0.5) * 100)}" onchange="setTrackModulePosition(${idx},${mi},this.value)" style="flex:1;min-width:0;"><span style="width:34px;text-align:right;">${Math.round((Number(m.position) || 0.5) * 100)}%</span></label>${m.type === 'spot' ? `<label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#566174;">Наклон <input type="range" min="-45" max="45" step="5" value="${Number(m.aim) || 0}" oninput="setTrackModuleAim(${idx},${mi},this.value)" style="flex:1;min-width:0;"><span style="width:32px;text-align:right;">${Number(m.aim) || 0}°</span></label>` : ''}</div>`).join('');
-                        t += `<div class="fixture-row-controls"><div style="font-size:11px;color:#344054;margin-bottom:5px;font-weight:600;">Ручная установка модулей</div><label style="display:flex;align-items:center;gap:7px;font-size:11px;margin-bottom:6px;">Сколько установить <input id="track-place-count-${idx}" type="number" min="1" max="24" step="1" value="1" style="width:58px;padding:4px;border:1px solid #ccd4df;border-radius:5px;"></label><div style="font-size:10px;color:#667085;margin-bottom:5px;">Выбери тип и последовательно нажимай на нужные места шины. Автоматической расстановки нет.</div><div style="display:flex;gap:4px;flex-wrap:wrap;"><button type="button" class="btn btn-outline" onclick="armTrackModulePlacement(${idx},'spot')" style="padding:5px 7px;font-size:10px;">● Спот</button><button type="button" class="btn btn-outline" onclick="armTrackModulePlacement(${idx},'linear')" style="padding:5px 7px;font-size:10px;">▰ Линейный</button><button type="button" class="btn btn-outline" onclick="armTrackModulePlacement(${idx},'corner')" style="padding:5px 7px;font-size:10px;">⌞ Угловой</button><button type="button" class="btn btn-outline" onclick="armTrackModulePlacement(${idx},'pendant')" style="padding:5px 7px;font-size:10px;">◉ Подвес</button></div><div style="font-size:10px;color:#566174;margin:6px 0 3px;">Установлено вручную: ${modules.length}</div><button type="button" class="btn btn-outline" onclick="clearTrackModules(${idx})" style="padding:4px 7px;font-size:10px;margin:3px 0 5px;">Очистить все модули</button>${moduleRows}</div>`;
+                        const moduleRows = modules.map((m, mi) => `<div style="display:flex;align-items:center;gap:6px;margin:3px 0 5px 10px;padding:4px 5px;border-left:2px solid #d5dde7;font-size:10px;color:#566174;"><span style="flex:1;">${mi + 1}. ${({spot:'Спот',linear:'Линейный','linear_rotate':'Линейный поворот'}[m.type] || m.type)} · ${Math.round((Number(m.position) || 0.5) * 100)}%</span><button type="button" class="btn btn-outline" onclick="removeTrackModule(${idx},${mi})" style="padding:3px 7px;font-size:11px;color:#b42318;">✕</button></div>`).join('');
+                        t += `<div class="fixture-row-controls"><div style="font-size:10px;color:#566174;margin-bottom:4px;">Установлено модулей: ${modules.length}. Перемещение: перетащите модуль на чертеже.</div>${moduleRows}</div>`;
                     }
                 }
                 if (outside) t += ' ⚠ вне контура';
@@ -6154,10 +6203,10 @@ function getCurrentCeilingPayload() {
                             ensureTrackModules(f).forEach((module,moduleIdx)=>{
                                 const mp=trackPointAtFraction(f,module.position); if(!mp)return;
                                 const spm=toScreen(mp.x,mp.y), dir=trackDirectionAtFraction(f,module.position);
-                                const rot=Math.atan2(dir.y,dir.x), selected=selectedFixtureIdx===fixtures.indexOf(f);
+                                const rot=Math.atan2(dir.y,dir.x) + (module.type==='linear_rotate' ? Math.PI/2 : 0), selected=selectedFixtureIdx===fixtures.indexOf(f);
                                 const activeModule=!!(dragFixture && dragFixture.mode==='trackModule' && dragFixture.idx===fixtures.indexOf(f) && dragFixture.moduleIdx===moduleIdx);
                                 ctx.save(); ctx.translate(spm.x,spm.y); ctx.rotate(rot);
-                                if(module.type==='linear') {
+                                if(module.type==='linear' || module.type==='linear_rotate') {
                                     ctx.fillStyle='rgba(20,25,31,.96)'; ctx.strokeStyle=activeModule?'#00a8ff':(selected?'#1683e8':'#111820'); ctx.lineWidth=activeModule?3:2;
                                     ctx.beginPath(); ctx.rect(-17,-5,34,10); ctx.fill(); ctx.stroke();
                                     ctx.fillStyle='#fff0b8'; ctx.fillRect(-13,-2.1,26,4.2);
