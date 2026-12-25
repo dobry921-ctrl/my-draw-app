@@ -485,6 +485,19 @@
             .diag-buttons-grid { grid-template-columns:1fr 1fr; }
         }
 
+
+        /* Подсказка ведёт клиента по текущему шагу, а не заставляет угадывать */
+        #client-guide{position:absolute;z-index:34;top:10px;left:10px;right:10px;display:flex;align-items:center;gap:10px;padding:11px 12px;border:1px solid #d9e5f3;border-radius:14px;background:rgba(255,255,255,.97);color:#17263a;box-shadow:0 5px 18px rgba(20,35,55,.13);pointer-events:auto;backdrop-filter:blur(8px)}
+        .client-guide-mark{width:34px;height:34px;flex:0 0 34px;display:grid;place-items:center;border-radius:11px;background:#e8f2ff;color:#1769c2;font-size:15px;font-weight:900}
+        .client-guide-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
+        .client-guide-copy strong{font-size:13px;line-height:1.2;color:#17263a}
+        .client-guide-copy span{font-size:11px;line-height:1.35;color:#58677b}
+        #client-guide-help{width:28px;height:28px;flex:0 0 28px;border:0;border-radius:50%;background:#f0f4f8;color:#63748a;font-size:14px;font-weight:800}
+        #client-guide.guide-min{padding:7px 9px}
+        #client-guide.guide-min .client-guide-copy span{display:none}
+        #client-guide.guide-min .client-guide-mark{width:28px;height:28px;flex-basis:28px}
+        @media(max-width:520px){#client-guide{top:7px;left:7px;right:7px;padding:9px 10px;gap:8px}.client-guide-copy strong{font-size:12px}.client-guide-copy span{font-size:10px}}
+        #material-panel .panel-title{}
 </style>
 
     <!-- PBR-движок интерьерной сцены. Механика редактора чертежа остаётся отдельной. -->
@@ -562,8 +575,8 @@
         </div>
         <div class="top-buttons">
             <button class="btn btn-outline" id="undo-btn" onclick="undoPoint()" style="display: none;">Отмена</button>
-            <button class="btn btn-outline" id="room-template-btn" onclick="openRoomTemplatePanel()">🧩 Шаблон</button>
-            <button class="btn btn-outline" id="plan-photo-btn" onclick="triggerPlanPhotoUpload()">📷 План</button>
+            <button class="btn btn-outline" id="room-template-btn" onclick="openRoomTemplatePanel()">🏠 Форма комнаты</button>
+            <button class="btn btn-outline" id="plan-photo-btn" onclick="triggerPlanPhotoUpload()">📷 Загрузить план</button>
             <button class="btn btn-outline" id="edit-sides-btn" onclick="openEditSidesPanel()" style="display:none;">📐 Размеры</button>
             <button class="btn btn-danger" onclick="resetAll()">Сброс</button>
         </div>
@@ -577,6 +590,11 @@
     </div>
     <div id="toast"></div>
     <div id="canvas-container">
+        <div id="client-guide" role="status" aria-live="polite">
+            <div class="client-guide-mark" id="client-guide-mark">1</div>
+            <div class="client-guide-copy"><strong id="client-guide-title">Нарисуйте контур комнаты</strong><span id="client-guide-text">Нажимайте на чертёж по углам комнаты по порядку.</span></div>
+            <button type="button" id="client-guide-help" aria-label="Свернуть подсказку" onclick="document.getElementById('client-guide').classList.toggle('guide-min')">?</button>
+        </div>
         <canvas id="appCanvas"></canvas>
         <div id="drawing-metrics" aria-live="polite">
             <div class="dm-metrics-total"><span id="drawing-perimeter">Периметр: —</span><span id="drawing-area">Площадь: —</span></div>
@@ -652,8 +670,8 @@
 
     <div id="material-panel" class="bottom-panel">
         <button class="collapse-btn" onclick="togglePanel('material-panel')">✕</button>
-        <div class="panel-title">Параметры потолка</div>
-        <div class="field-label">Плёнка / материал (справочник бота)</div>
+        <div class="panel-title">Какой потолок вам нравится?</div>
+        <div class="field-label">Поверхность потолка</div>
         <select id="mat-select" class="catalog-select" onchange="selectMatFromSelect()">
             <option value="Мат">Мат</option>
             <option value="Глянец">Глянец</option>
@@ -669,10 +687,10 @@
 
     <div id="install-panel" class="bottom-panel">
         <button class="collapse-btn" onclick="togglePanel('install-panel')">✕</button>
-        <div class="panel-title">Монтажные элементы</div>
-        <div class="hint">Необязательно. На PNG для монтажников — всё видно; в PDF для производства — нет.</div>
+        <div class="panel-title">Добавьте свет и оформление</div>
+        <div class="hint">Добавьте нужные детали на чертеже. Можно пропустить этот шаг, если пока не определились.</div>
         <div class="install-modes">
-            <button type="button" class="install-mode-btn active" id="imode-profile" onclick="setInstallMode('profile')">Профиль</button>
+            <button type="button" class="install-mode-btn active" id="imode-profile" onclick="setInstallMode('profile')">Край потолка</button>
             <button type="button" class="install-mode-btn" id="imode-lighting" onclick="setInstallMode('lighting')">Освещение</button>
             <button type="button" class="install-mode-btn" id="imode-cornice" onclick="setInstallMode('cornice')">Карниз</button>
         </div>
@@ -691,9 +709,9 @@
 
         <div id="lighting-tools" style="display:none;">
             <div class="install-modes" style="margin-top:2px;">
-                <button type="button" class="install-mode-btn active" id="lmode-spot" onclick="setLightingSub('spot')">Точечные</button>
+                <button type="button" class="install-mode-btn active" id="lmode-spot" onclick="setLightingSub('spot')">Споты и светильники</button>
                 <button type="button" class="install-mode-btn" id="lmode-chandelier" onclick="setLightingSub('chandelier')">Люстры</button>
-                <button type="button" class="install-mode-btn" id="lmode-strip" onclick="setLightingSub('strip')">Полосы</button>
+                <button type="button" class="install-mode-btn" id="lmode-strip" onclick="setLightingSub('strip')">Световые линии</button>
             </div>
 
             <!-- Точечные: Спот / Светильник -->
@@ -781,7 +799,7 @@
                 </div>
             </div>
 
-            <div class="hint" id="lighting-mode-hint" style="margin:6px 0;">Тапните на чертёж — объект в точке тапа. Перетащите за контур — удалится. В заказ только объекты внутри.</div>
+            <div class="hint" id="lighting-mode-hint" style="margin:6px 0;">Нажмите на нужное место чертежа, чтобы добавить свет. Чтобы переместить объект, перетащите его. Для удаления выберите объект и удалите его.</div>
             <div style="display:flex;gap:6px;margin-top:4px;">
                 <button type="button" class="btn btn-outline" style="flex:1;padding:8px;" onclick="undoLastLightingAction()">↩ Отменить</button>
                 <button type="button" class="btn btn-outline" style="flex:1;padding:8px;" onclick="clearLightingFixtures()">Очистить свет</button>
@@ -6630,7 +6648,7 @@ function getCurrentCeilingPayload() {
         }
 
         </script>
-        <script src="draw3d.js?v=20261225-client-ui-v28"></script>
+        <script src="draw3d.js?v=20261225-guided-client-flow-v29"></script>
         <!-- 3D-модуль вынесен в draw3d.js (не встраивать обратно целиком) -->
         <script>
         // ---- Каталог карнизов из URL (?cornices=Имя1|Имя2) ----
@@ -7345,5 +7363,38 @@ function getCurrentCeilingPayload() {
       };
     </script>
 
+
+<script>
+(function(){
+ function el(id){return document.getElementById(id);}
+ function active(id){var x=el(id);return !!(x&&x.classList.contains('active')&&getComputedStyle(x).display!=='none');}
+ function set(t,d,n){if(el('client-guide-title'))el('client-guide-title').textContent=t;if(el('client-guide-text'))el('client-guide-text').textContent=d;if(el('client-guide-mark'))el('client-guide-mark').textContent=n;}
+ function update(){
+  var s=typeof state!=='undefined'?state:'DRAWING',m=typeof installMode!=='undefined'?installMode:'profile',sub=typeof lightingSub!=='undefined'?lightingSub:'spot',st=el('strip-material-select'),track=!!(st&&/трек|track/i.test(st.value));
+  if(active('bottom-input-bar'))set('Введите длину стороны','На чертеже подсвечена нужная сторона. Введите размер в сантиметрах и нажмите «Далее».','2');
+  else if(active('diagonals-panel'))set('Уточните форму комнаты','Выберите диагонали, которые сможете измерить рулеткой. Если измерений нет, нажмите «Пропустить».','2');
+  else if(active('material-panel'))set('Выберите внешний вид потолка','Выберите матовую, глянцевую или сатиновую поверхность, затем укажите цвет.','3');
+  else if(active('install-panel')&&m==='profile')set('Выберите оформление края','Выберите профиль и нажмите на стороны комнаты. Если он нужен по всему периметру, нажмите «Применить ко всем сторонам».','4');
+  else if(active('install-panel')&&m==='cornice')set('Добавьте карниз','Выберите вид карниза и нажмите на сторону комнаты, где он будет установлен.','4');
+  else if(active('install-panel')&&m==='lighting'&&sub==='spot')set('Расставьте точечный свет','Выберите спот или светильник. Затем нажимайте на чертёж в местах установки. Для ровного ряда выберите «Равномерно».','4');
+  else if(active('install-panel')&&m==='lighting'&&sub==='chandelier')set('Добавьте люстру','Нажмите на чертёж в месте установки или используйте кнопку «Люстра по центру».','4');
+  else if(active('install-panel')&&m==='lighting'&&sub==='strip'&&track)set('Нарисуйте магнитную шину','Нажимайте на чертёж, задавая линию шины. После завершения выберите модуль и нажмите на нужное место шины.','4');
+  else if(active('install-panel')&&m==='lighting'&&sub==='strip')set('Добавьте световую линию','Последовательно нажимайте на чертеже, задавая повороты полосы. Когда закончите, нажмите «Готово».','4');
+  else if(s==='DONE'||active('results-panel'))set('Комната готова','Проверьте результат. Можно открыть визуализацию, добавить ещё одну комнату или отправить проект мастеру.','5');
+  else if(s==='SELECT_MATERIAL')set('Выберите материал потолка','Настройте поверхность и цвет. Достаточно выбрать то, что вам нравится.','3');
+  else if(s==='SELECT_DIAGONALS'||s==='INPUT_DIAGONALS')set('Проверьте размеры комнаты','Дополнительные диагонали помогают точнее восстановить форму. Этот шаг можно пропустить.','2');
+  else if(s==='INPUT_SIDES')set('Укажите размеры комнаты','Вводите длину подсвеченной стороны в сантиметрах. После каждого значения нажимайте «Далее».','2');
+  else set('Нарисуйте контур комнаты','Нажимайте на чертёж по углам комнаты по порядку. Для готовой прямоугольной комнаты нажмите «Форма комнаты». Перемещение: зажмите левую кнопку мыши и тяните.','1');
+ }
+ function init(){
+  var root=el('canvas-container');if(root&&window.MutationObserver)new MutationObserver(update).observe(root,{subtree:true,attributes:true,attributeFilter:['class','style']});
+  ['status-text','mat-select','strip-material-select'].forEach(function(id){var x=el(id);if(x){x.addEventListener('change',update);x.addEventListener('input',update);}});
+  document.querySelectorAll('#install-panel button').forEach(function(x){x.addEventListener('click',function(){setTimeout(update,0);});});
+  update();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+ window.updateClientGuide=update;
+})();
+</script>
 </body>
 </html>
