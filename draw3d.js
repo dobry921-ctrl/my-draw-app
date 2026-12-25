@@ -3116,9 +3116,17 @@
                             scene.add(rail);
                             _track(rail);
                         } else {
-                            const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 10), stripMat);
-                            mesh.position.set((a.x + b.x) / 2, roomH - 0.04, (a.z + b.z) / 2);
-                            mesh.rotation.z = Math.PI / 2;
+                            // Встроенная LED-полоса: плоский прямоугольный рассеиватель.
+                            // Верхняя грань совпадает с плоскостью потолка, вниз выступает только 1.5 мм.
+                            // Каждый сегмент строится независимо, поэтому трасса может пересекать
+                            // сама себя и другие полосы под любым углом.
+                            const stripWidth = 0.012;
+                            const stripThickness = 0.0015;
+                            const mesh = new THREE.Mesh(
+                                new THREE.BoxGeometry(len + stripWidth * 0.15, stripThickness, stripWidth),
+                                stripMat
+                            );
+                            mesh.position.set((a.x + b.x) / 2, roomH - stripThickness / 2, (a.z + b.z) / 2);
                             mesh.rotation.y = -Math.atan2(dz, dx);
                             scene.add(mesh);
                             ceilingLights.push({ kind: sk, light: null, mesh, baseIntensity: 0, baseEmissive: stripMat.emissiveIntensity, onColor: 0xfff2aa, offColor: 0xb8b8b8 });
