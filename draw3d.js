@@ -3155,7 +3155,7 @@
                         const trackModules = Array.isArray(f.track_modules) ? f.track_modules.slice(0, 24) : [];
                         trackModules.forEach(function (trackModule, moduleIndex) {
                             const dist = Math.max(0.12, Math.min(totalLen - 0.12, Number(trackModule.position) * totalLen));
-                            const moduleType = ['spot', 'linear', 'pendant', 'corner'].includes(trackModule.type) ? trackModule.type : 'spot';
+                            const moduleType = ['spot', 'linear', 'linear_rotate'].includes(trackModule.type) ? trackModule.type : 'spot';
                             let acc = 0, px = ptsM[0].x, pz = ptsM[0].z, angle = 0;
                             for (let s = 0; s < segs.length; s++) {
                                 if (acc + segs[s].len >= dist) {
@@ -3169,12 +3169,12 @@
                             }
                             const module = new THREE.Group();
                             module.position.set(px, roomH - 0.0015, pz);
-                            module.rotation.y = angle;
+                            module.rotation.y = angle + (moduleType === 'linear_rotate' ? Math.PI / 2 : 0);
                             const adapter = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.003, 0.010), trackModuleMat);
                             adapter.position.y = -0.001;
                             module.add(adapter);
                             let lens, moduleBaseEmissive = 0;
-                            if (moduleType === 'linear') {
+                            if (moduleType === 'linear' || moduleType === 'linear_rotate') {
                                 // Прежняя узкая форма линейного модуля, но утопленная в плоскость потолка.
                                 const linearBodyMat = new THREE.MeshStandardMaterial({ color: 0x343a40, roughness: 0.86, metalness: 0.22 });
                                 const linearBody = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.0022, 0.032), linearBodyMat);
@@ -3230,7 +3230,7 @@
 
                             // Отдельные источники света линейного модуля и спота.
                             let trackSpotLight = null, trackModuleLight = null, trackModuleHalo = null, trackSpotBeam = null;
-                            if (moduleType === 'linear' && trackLinearLightCount < trackLinearLightLimit) {
+                            if ((moduleType === 'linear' || moduleType === 'linear_rotate') && trackLinearLightCount < trackLinearLightLimit) {
                                 const linearIntensity = Math.max(0.8, wattsToIntensity(18) * 5.2);
                                 trackModuleLight = addCappedPointLight(0xffefd5, linearIntensity, isMobile3d ? 4.2 : 5.0, 2);
                                 if (trackModuleLight) {
@@ -3322,16 +3322,7 @@
                     ceilingLights.push({ kind: sk, light: fill, mesh: null, baseIntensity: fillI, baseEmissive: 0, onColor: 0xfff8e0 });
                     } // end ordinary LED strip lighting
                     // HemisphereLight — глобальный, не трекаем в группу полосы
-                    // У световой полосы — мягкие сферические стыки; у трека стыки уже выполнены профильными коннекторами.
-                    if (!isTrack) {
-                        for (let i = 0; i < ptsM.length; i++) {
-                            const j = new THREE.Mesh(new THREE.SphereGeometry(r * 1.05, 10, 10), stripMat);
-                            j.position.set(ptsM[i].x, roomH - 0.04, ptsM[i].z);
-                            scene.add(j);
-                            ceilingLights.push({ kind: sk, light: null, mesh: j, baseIntensity: 0, baseEmissive: stripMat.emissiveIntensity, onColor: 0xfff2aa, offColor: 0xb8b8b8 });
-                            _track(j);
-                        }
-                    }
+                    // Полоса остаётся непрерывной: без светящихся сфер на концах и углах.
                     // цилиндры сегментов уже в сцене — подтянем по позиции
                     scene.children.forEach(function (obj) {
                         if (!obj || !obj.position || obj.geometry == null) return;
