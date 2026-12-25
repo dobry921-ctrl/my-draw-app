@@ -179,7 +179,11 @@
             text-align: center; cursor: pointer; touch-action: manipulation;
         }
         .install-mode-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
-        .fixture-list { max-height: 12vh; overflow-y: auto; margin: 4px 0; }
+        .fixture-list { max-height: 30vh; overflow-y: auto; margin: 4px 0; padding-right: 2px; }
+        .fixture-row-expanded { display:block; }
+        .fixture-row-main { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+        .fixture-row-content { min-width:0; flex:1; overflow-wrap:anywhere; }
+        .fixture-row-controls { margin-top:7px; padding:7px 0 2px 9px; border-left:2px solid #cbd6e4; }
         .fixture-row {
             display: flex; justify-content: space-between; align-items: center;
             background: #f8f9fa; border: 1px solid #ddd; border-radius: 4px;
@@ -4259,11 +4263,11 @@
                     if (/трек|track/i.test(f.material || '')) {
                         const modules = ensureTrackModules(f);
                         const moduleRows = modules.map((m, mi) => `<div style="margin:3px 0 7px 12px;padding:4px 5px;border-left:2px solid #d5dde7;"><label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#566174;">Модуль ${mi + 1}<select onchange="setTrackModuleType(${idx},${mi},this.value)" style="flex:1;min-width:0;padding:3px;border:1px solid #ccd4df;border-radius:4px;font-size:10px;"><option value="spot" ${m.type === 'spot' ? 'selected' : ''}>Спот</option><option value="linear" ${m.type === 'linear' ? 'selected' : ''}>Линейный</option><option value="pendant" ${m.type === 'pendant' ? 'selected' : ''}>Подвес</option><option value="corner" ${m.type === 'corner' ? 'selected' : ''}>Угловой LED</option></select></label><label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#566174;">Положение <input type="range" min="1" max="99" step="1" value="${Math.round((Number(m.position) || 0.5) * 100)}" onchange="setTrackModulePosition(${idx},${mi},this.value)" style="flex:1;min-width:0;"><span style="width:34px;text-align:right;">${Math.round((Number(m.position) || 0.5) * 100)}%</span></label>${m.type === 'spot' ? `<label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#566174;">Наклон <input type="range" min="-45" max="45" step="5" value="${Number(m.aim) || 0}" oninput="setTrackModuleAim(${idx},${mi},this.value)" style="flex:1;min-width:0;"><span style="width:32px;text-align:right;">${Number(m.aim) || 0}°</span></label>` : ''}</div>`).join('');
-                        t += `<div style="margin-top:5px;padding:7px 0 2px 10px;border-left:2px solid #cbd6e4;"><div style="font-size:11px;color:#344054;margin-bottom:5px;font-weight:600;">Ручная установка модулей</div><label style="display:flex;align-items:center;gap:7px;font-size:11px;margin-bottom:6px;">Сколько установить <input id="track-place-count-${idx}" type="number" min="1" max="24" step="1" value="1" style="width:58px;padding:4px;border:1px solid #ccd4df;border-radius:5px;"></label><div style="font-size:10px;color:#667085;margin-bottom:5px;">Выбери тип и последовательно нажимай на нужные места шины. Автоматической расстановки нет.</div><div style="display:flex;gap:4px;flex-wrap:wrap;"><button type="button" class="btn btn-outline" onclick="armTrackModulePlacement(${idx},'spot')" style="padding:5px 7px;font-size:10px;">● Спот</button><button type="button" class="btn btn-outline" onclick="armTrackModulePlacement(${idx},'linear')" style="padding:5px 7px;font-size:10px;">▰ Линейный</button><button type="button" class="btn btn-outline" onclick="armTrackModulePlacement(${idx},'corner')" style="padding:5px 7px;font-size:10px;">⌞ Угловой</button><button type="button" class="btn btn-outline" onclick="armTrackModulePlacement(${idx},'pendant')" style="padding:5px 7px;font-size:10px;">◉ Подвес</button></div><div style="font-size:10px;color:#566174;margin:6px 0 3px;">Установлено вручную: ${modules.length}</div><button type="button" class="btn btn-outline" onclick="clearTrackModules(${idx})" style="padding:4px 7px;font-size:10px;margin:3px 0 5px;">Очистить все модули</button>${moduleRows}</div>`;
+                        t += `<div class="fixture-row-controls"><div style="font-size:11px;color:#344054;margin-bottom:5px;font-weight:600;">Ручная установка модулей</div><label style="display:flex;align-items:center;gap:7px;font-size:11px;margin-bottom:6px;">Сколько установить <input id="track-place-count-${idx}" type="number" min="1" max="24" step="1" value="1" style="width:58px;padding:4px;border:1px solid #ccd4df;border-radius:5px;"></label><div style="font-size:10px;color:#667085;margin-bottom:5px;">Выбери тип и последовательно нажимай на нужные места шины. Автоматической расстановки нет.</div><div style="display:flex;gap:4px;flex-wrap:wrap;"><button type="button" class="btn btn-outline" onclick="armTrackModulePlacement(${idx},'spot')" style="padding:5px 7px;font-size:10px;">● Спот</button><button type="button" class="btn btn-outline" onclick="armTrackModulePlacement(${idx},'linear')" style="padding:5px 7px;font-size:10px;">▰ Линейный</button><button type="button" class="btn btn-outline" onclick="armTrackModulePlacement(${idx},'corner')" style="padding:5px 7px;font-size:10px;">⌞ Угловой</button><button type="button" class="btn btn-outline" onclick="armTrackModulePlacement(${idx},'pendant')" style="padding:5px 7px;font-size:10px;">◉ Подвес</button></div><div style="font-size:10px;color:#566174;margin:6px 0 3px;">Установлено вручную: ${modules.length}</div><button type="button" class="btn btn-outline" onclick="clearTrackModules(${idx})" style="padding:4px 7px;font-size:10px;margin:3px 0 5px;">Очистить все модули</button>${moduleRows}</div>`;
                     }
                 }
                 if (outside) t += ' ⚠ вне контура';
-                lines.push(`<div class="fixture-row"><span>${t}</span><button type="button" onclick="removeFixture(${idx})">✕</button></div>`);
+                lines.push(`<div class="fixture-row ${((f.type === 'strip' || f.type === 'track') && /трек|track/i.test(f.material || '')) ? 'fixture-row-expanded' : ''}"><div class="fixture-row-main"><div class="fixture-row-content">${t}</div><button type="button" onclick="removeFixture(${idx})">✕</button></div></div>`);
             });
             box.innerHTML = lines.length ? lines.join('') : '<div style="color:#888;font-size:0.75rem;">Пока пусто — можно пропустить</div>';
         }
@@ -6336,7 +6340,7 @@ function getCurrentCeilingPayload() {
         }
 
         </script>
-        <script src="draw3d.js?v=20261225-track-manual-v20"></script>
+        <script src="draw3d.js?v=20261225-track-manual-v21"></script>
         <!-- 3D-модуль вынесен в draw3d.js (не встраивать обратно целиком) -->
         <script>
         // ---- Каталог карнизов из URL (?cornices=Имя1|Имя2) ----
