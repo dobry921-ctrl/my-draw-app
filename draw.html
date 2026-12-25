@@ -62,6 +62,17 @@
             overflow: hidden;
         }
         canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+        #drawing-metrics {
+            position:absolute; left:8px; right:8px; bottom:8px; z-index:35;
+            display:none; flex-direction:column; gap:5px; padding:8px 10px;
+            border:1px solid rgba(0,102,204,.35); border-radius:10px;
+            background:rgba(255,255,255,.96); box-shadow:0 3px 14px rgba(0,0,0,.16);
+            color:#202938; pointer-events:none; backdrop-filter:blur(5px);
+        }
+        #drawing-metrics .dm-metrics-total { display:flex; gap:8px; justify-content:space-between; font-size:12px; font-weight:800; }
+        #drawing-metrics .dm-metrics-total span { white-space:nowrap; }
+        #drawing-metrics .dm-metrics-sides { display:flex; flex-wrap:wrap; gap:4px 8px; max-height:48px; overflow:hidden; font-size:10px; color:#465365; }
+        #drawing-metrics .dm-side-chip { white-space:nowrap; }
         #close-btn {
             position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
             background-color: var(--success); color: white;
@@ -416,6 +427,10 @@
     <div id="toast"></div>
     <div id="canvas-container">
         <canvas id="appCanvas"></canvas>
+        <div id="drawing-metrics" aria-live="polite">
+            <div class="dm-metrics-total"><span id="drawing-perimeter">Периметр: —</span><span id="drawing-area">Площадь: —</span></div>
+            <div id="drawing-side-lengths" class="dm-metrics-sides"></div>
+        </div>
         <div id="saved-chip"></div>
         <button id="close-btn" onclick="closePolygon()">Замкнуть фигуру</button>
         <input type="file" id="plan-photo-input" accept="image/*" capture="environment" style="display:none;" onchange="onPlanPhotoSelected(event)">
@@ -451,7 +466,7 @@
                 <button type="button" class="btn btn-outline track-module-drag" data-track-module="pendant" style="padding:5px 8px;">◉ Подвес</button>
             </div>
             <button class="btn btn-outline" onclick="undoStripPoint()">↩</button>
-            <button class="btn btn-accent" onclick="finishStrip()">✅</button>
+            <button class="btn btn-accent" onclick="finishStrip()">Готово</button>
         </div>
         <div id="light-drag-bar">
             <button type="button" class="btn btn-outline" onclick="restoreInstallPanelFromLight()">☰ Панель</button>
@@ -3442,16 +3457,8 @@
                         draw();
                         return;
                     }
-                    // Один клик по последней поставленной точке завершает трассу.
-                    // Это избавляет от двойного клика и не добавляет нулевой сегмент.
-                    if (stripDraft.length >= 2) {
-                        const lastPoint = stripDraft[stripDraft.length - 1];
-                        const finishTolerance = 24 / Math.max(camera.zoom, 0.01);
-                        if (Math.hypot(worldPos.x - lastPoint.x, worldPos.y - lastPoint.y) <= finishTolerance) {
-                            finishStrip();
-                            return;
-                        }
-                    }
+                    // Каждый одиночный клик добавляет новую точку трассы.
+                    // Завершение выполняется только кнопкой «Готово» или Enter.
                     stripDraft.push({ x: worldPos.x, y: worldPos.y });
                     stripPreviewLen = polylineLength(stripDraft);
                     updateStripMiniPanel();
@@ -4230,6 +4237,15 @@
             draw();
             showToast(`${selectedStripMaterial || 'Полоса'} P${n}: ${len.toFixed(1)} см`, 2500);
         }
+
+        // Enter завершает текущую трассу; клики по чертежу всегда только ставят точки.
+        window.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter' || state !== 'INSTALL' || installMode !== 'lighting' || lightingSub !== 'strip' || stripPreciseShape || stripDraft.length < 2) return;
+            const active = document.activeElement;
+            if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) && active.id !== 'strip-length-input-mini') return;
+            e.preventDefault();
+            finishStrip();
+        }, true);
 
         function ensureTrackModules(f) {
             // До версии manual-v2 редактор автоматически записывал модули с равным шагом.
@@ -5837,6 +5853,31 @@ function getCurrentCeilingPayload() {
         // =====================================================================
         //  Drawing (без изменений, кроме учёта мини-панели)
         // =====================================================================
+        function updateDrawingMetrics() {
+            const panel = document.getElementById('drawing-metrics');
+            const sidesEl = document.getElementById('drawing-side-lengths');
+            const perimeterEl = document.getElementById('drawing-perimeter');
+            const areaEl = document.getElementById('drawing-area');
+            if (!panel || !sidesEl || !perimeterEl || !areaEl) return;
+            if (!points || points.length < 3) { panel.style.display = 'none'; return; }
+            const sideValues = [];
+            let perimeterCm = 0;
+            for (let i = 0; i < points.length; i++) {
+                const a = points[i], b = points[(i + 1) % points.length];
+                const edge = edges[i];
+                const entered = edge && Number.isFinite(Number(edge.lengthCm)) && Number(edge.lengthCm) > 0;
+                const length = entered ? Number(edge.lengthCm) : Math.hypot(b.x - a.x, b.y - a.y);
+                perimeterCm += length;
+                const label = edge && edge.label ? edge.label : (getLetter(i) + '-' + getLetter((i + 1) % points.length));
+                sideValues.push('<span class="dm-side-chip">' + label + ': ' + (entered ? '' : '≈') + (length / 1).toFixed(1) + ' см</span>');
+            }
+            const areaM2 = Math.abs(polygonSignedArea(points)) / 10000;
+            perimeterEl.textContent = 'Периметр: ' + (perimeterCm / 100).toFixed(2) + ' м';
+            areaEl.textContent = 'Площадь: ' + areaM2.toFixed(2) + ' м²';
+            sidesEl.innerHTML = sideValues.join('');
+            panel.style.display = 'flex';
+        }
+
         function drawSummaryCardOnCanvas() {
             if (state !== 'DONE' && state !== 'SELECT_MATERIAL' && state !== 'INSTALL') return;
             let maxY = Math.max(...points.map(p => p.y));
@@ -6069,7 +6110,7 @@ function getCurrentCeilingPayload() {
             if (aptRooms.length || aptInternalWalls.length || aptDoors.length || aptWallDraft.length) {
                 drawAptPlanOverlay();
             }
-            if (points.length === 0) return;
+            if (points.length === 0) { updateDrawingMetrics(); return; }
 
             ctx.beginPath();
             let start = toScreen(points[0].x, points[0].y);
@@ -6408,10 +6449,11 @@ function getCurrentCeilingPayload() {
             });
 
             drawSummaryCardOnCanvas();
+            updateDrawingMetrics();
         }
 
         </script>
-        <script src="draw3d.js?v=20261225-strip-track-night-v25"></script>
+        <script src="draw3d.js?v=20261225-single-click-metrics-v26"></script>
         <!-- 3D-модуль вынесен в draw3d.js (не встраивать обратно целиком) -->
         <script>
         // ---- Каталог карнизов из URL (?cornices=Имя1|Имя2) ----
