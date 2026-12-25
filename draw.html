@@ -3446,7 +3446,7 @@
                     // Это избавляет от двойного клика и не добавляет нулевой сегмент.
                     if (stripDraft.length >= 2) {
                         const lastPoint = stripDraft[stripDraft.length - 1];
-                        const finishTolerance = 14 / Math.max(camera.zoom, 0.01);
+                        const finishTolerance = 24 / Math.max(camera.zoom, 0.01);
                         if (Math.hypot(worldPos.x - lastPoint.x, worldPos.y - lastPoint.y) <= finishTolerance) {
                             finishStrip();
                             return;
@@ -6411,7 +6411,7 @@ function getCurrentCeilingPayload() {
         }
 
         </script>
-        <script src="draw3d.js?v=20261225-track-manual-v23"></script>
+        <script src="draw3d.js?v=20261225-strip-track-night-v25"></script>
         <!-- 3D-модуль вынесен в draw3d.js (не встраивать обратно целиком) -->
         <script>
         // ---- Каталог карнизов из URL (?cornices=Имя1|Имя2) ----
