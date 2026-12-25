@@ -334,7 +334,158 @@
         }
 
 .track-module-drag{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;}
-    </style>
+    
+
+        /* === Dobry Master UI refresh: понятные инструменты вне 3D === */
+        :root {
+            --ui-ink:#17263a;
+            --ui-muted:#64748b;
+            --ui-line:#dce4ee;
+            --ui-soft:#f4f7fb;
+            --ui-blue:#1769c2;
+            --ui-blue-soft:#eaf3ff;
+            --ui-green:#16834b;
+            --ui-green-soft:#e9f7ef;
+            --ui-orange:#d97706;
+            --ui-orange-soft:#fff5e6;
+            --ui-red:#c83b42;
+            --ui-shadow:0 8px 24px rgba(24,42,66,.13);
+        }
+        /* Верхняя панель: действия собраны в отдельную прокручиваемую полосу */
+        #top-bar {
+            gap:10px; padding:9px 12px; min-height:58px;
+            border-bottom:1px solid var(--ui-line); box-shadow:0 2px 9px rgba(25,42,64,.07);
+        }
+        .title-info { min-width:105px; color:var(--ui-muted); font-size:11px; line-height:1.35; }
+        .title-info strong { color:var(--ui-ink); font-size:15px; letter-spacing:-.02em; }
+        .top-buttons {
+            min-width:0; max-width:calc(100% - 112px); overflow-x:auto;
+            align-items:center; gap:6px; padding:2px 1px;
+            scrollbar-width:none; -webkit-overflow-scrolling:touch;
+        }
+        .top-buttons::-webkit-scrollbar { display:none; }
+        .btn {
+            min-height:38px; padding:8px 12px; border-radius:10px;
+            font-size:12px; font-weight:700; letter-spacing:.005em;
+            box-shadow:0 1px 2px rgba(20,35,55,.08);
+            transition:background .15s ease,border-color .15s ease,transform .15s ease;
+        }
+        .btn:active { opacity:1; transform:translateY(1px); }
+        .btn-outline {
+            background:#fff; color:#334155; border:1px solid #cbd5e1; box-shadow:none;
+        }
+        .btn-outline:active { background:var(--ui-blue-soft); border-color:#8bb8ed; }
+        .btn-accent { background:var(--ui-orange); color:#fff; }
+        .btn-success { background:var(--ui-green); color:#fff; }
+        .btn-danger { background:#fff1f1; color:#b4232b; border:1px solid #f0c6c8; box-shadow:none; }
+        /* Понятная шкала этапов */
+        #client-progress {
+            gap:7px; padding:9px 12px 8px; background:#fff;
+            border-bottom:1px solid var(--ui-line);
+        }
+        .client-step { font-size:10px; font-weight:600; color:#8290a3; }
+        .client-step .client-step-line { height:5px; background:#e8edf4; margin-bottom:5px; }
+        .client-step.active { color:var(--ui-blue); }
+        .client-step.active .client-step-line { background:var(--ui-blue); box-shadow:0 0 0 2px #e6f0ff; }
+        .client-step.done { color:var(--ui-green); }
+        .client-step.done .client-step-line { background:#35a66b; }
+        /* Панели инструментов: карточки, крупные зоны нажатия, ясная иерархия */
+        .bottom-panel {
+            padding:16px 14px calc(14px + env(safe-area-inset-bottom));
+            gap:7px; max-height:min(64vh,560px);
+            border:1px solid #e0e7f0; border-bottom:0; border-radius:20px 20px 0 0;
+            box-shadow:0 -8px 30px rgba(20,35,55,.18);
+            background:rgba(255,255,255,.985); color:var(--ui-ink);
+            font-size:13px;
+        }
+        .bottom-panel .panel-title {
+            font-size:16px; line-height:1.25; font-weight:800;
+            color:var(--ui-ink); margin:0 34px 2px 0;
+        }
+        .bottom-panel .hint {
+            color:var(--ui-muted); font-size:12px; line-height:1.45; margin:0 0 5px;
+        }
+        .bottom-panel .field-label {
+            color:#526176; font-size:12px; margin:5px 0 2px; font-weight:700;
+        }
+        .bottom-panel .collapse-btn {
+            top:12px; right:12px; width:32px; height:32px; border-radius:50%;
+            background:#f0f3f7; color:#526176; font-size:19px;
+        }
+        .catalog-select, #side-input, .color-row input, #strip-mini-panel input {
+            min-height:43px; padding:10px 12px; border:1px solid #cbd5e1;
+            border-radius:10px; background:#fff; color:var(--ui-ink); font-size:14px;
+        }
+        .catalog-select:focus, #side-input:focus, .color-row input:focus,
+        #strip-mini-panel input:focus {
+            outline:3px solid rgba(23,105,194,.13); border-color:#4c91dc;
+        }
+        .mat-selector, .install-modes, .profile-pick { gap:7px; margin:5px 0 8px; }
+        .mat-btn, .install-mode-btn, .profile-pick button, .sw-btn,
+        .plan-mode-btn, .track-module-choice, .sp-shape-btn {
+            min-height:42px; border:1px solid #cbd5e1; border-radius:11px;
+            background:#f8fafc; color:#334155; font-size:12px; font-weight:700;
+            padding:9px 10px; box-shadow:none; touch-action:manipulation;
+        }
+        .mat-btn.selected, .install-mode-btn.active, .profile-pick button.selected,
+        .sw-btn.active, .plan-mode-btn.active, .track-module-choice.selected,
+        .sp-shape-btn.selected, .diag-select-btn.selected {
+            background:var(--ui-blue-soft); color:#1459a6;
+            border:2px solid #3984d6; padding:8px 9px;
+            box-shadow:0 0 0 2px rgba(57,132,214,.08);
+        }
+        .install-modes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+        .install-mode-btn { min-width:0; }
+        .profile-pick button { flex:1; }
+        .diag-buttons-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; max-height:24vh; }
+        .diag-select-btn { min-height:40px; border-radius:9px; font-size:12px; }
+        .diag-item, .ceiling-item, .fixture-row {
+            border:1px solid var(--ui-line); border-radius:10px;
+            background:#f8fafc; padding:8px 10px; color:#334155;
+        }
+        .fixture-list, .ceilings-list { max-height:26vh; }
+        .fixture-row { margin-bottom:6px; font-size:12px; }
+        .fixture-row-controls { border-left:3px solid #b9d3f0; padding:9px 0 3px 10px; }
+        .ceiling-item { margin-bottom:6px; font-size:12px; }
+        .bottom-panel .btn { min-height:40px; padding:8px 12px; border-radius:10px; font-size:12px; }
+        .bottom-panel .btn-next { background:var(--ui-orange); }
+        #close-btn {
+            min-height:46px; padding:12px 24px; border-radius:14px;
+            background:var(--ui-green); box-shadow:var(--ui-shadow); font-size:14px;
+        }
+        #drawing-metrics {
+            border:1px solid #d6e4f5; border-radius:14px;
+            box-shadow:0 5px 20px rgba(20,35,55,.12);
+        }
+        #toast { border-radius:12px; padding:11px 15px; font-size:13px; box-shadow:var(--ui-shadow); }
+        #strip-mini-panel, #light-drag-bar {
+            border:1px solid #dce5f0; border-radius:14px; box-shadow:var(--ui-shadow);
+            padding:10px 12px; gap:8px;
+        }
+        #strip-mini-panel .btn, #light-drag-bar .btn { min-height:38px; border-radius:9px; }
+        button:focus-visible { outline:3px solid rgba(23,105,194,.28); outline-offset:2px; }
+        @media (max-width:520px) {
+            #top-bar { align-items:flex-start; padding:8px 9px; gap:7px; }
+            .title-info { min-width:88px; max-width:100px; }
+            .title-info strong { font-size:13px; }
+            .top-buttons { max-width:calc(100% - 96px); }
+            .top-buttons .btn { min-height:36px; padding:7px 9px; font-size:11px; white-space:nowrap; }
+            #client-progress { padding:8px 8px 7px; gap:4px; }
+            .client-step { font-size:9px; }
+            .bottom-panel { max-height:68vh; padding:15px 12px calc(12px + env(safe-area-inset-bottom)); }
+            .bottom-panel .panel-title { font-size:15px; }
+            .install-modes { grid-template-columns:repeat(3,minmax(0,1fr)); }
+            .install-mode-btn { padding:8px 4px; font-size:11px; }
+            #drawing-metrics { left:7px; right:7px; bottom:7px; }
+        }
+        @media (max-width:360px) {
+            .title-info { min-width:78px; max-width:82px; }
+            .top-buttons { max-width:calc(100% - 88px); }
+            .top-buttons .btn { padding:7px; font-size:10px; }
+            .diag-buttons-grid { grid-template-columns:1fr 1fr; }
+        }
+
+</style>
 
     <!-- PBR-движок интерьерной сцены. Механика редактора чертежа остаётся отдельной. -->
     <!-- Three.js загружается существующим loadThreeJs() из draw3d.js. -->
@@ -6479,7 +6630,7 @@ function getCurrentCeilingPayload() {
         }
 
         </script>
-        <script src="draw3d.js?v=20261225-leftmouse-pan-v27"></script>
+        <script src="draw3d.js?v=20261225-client-ui-v28"></script>
         <!-- 3D-модуль вынесен в draw3d.js (не встраивать обратно целиком) -->
         <script>
         // ---- Каталог карнизов из URL (?cornices=Имя1|Имя2) ----
