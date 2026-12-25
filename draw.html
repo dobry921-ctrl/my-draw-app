@@ -7387,7 +7387,7 @@ function getCurrentCeilingPayload() {
   else set('Нарисуйте контур комнаты','Нажимайте на чертёж по углам комнаты по порядку. Для готовой прямоугольной комнаты нажмите «Форма комнаты». Перемещение: зажмите левую кнопку мыши и тяните.','1');
  }
  function init(){
-  var root=el('canvas-container');if(root&&window.MutationObserver)new MutationObserver(update).observe(root,{subtree:true,attributes:true,attributeFilter:['class','style']});
+  var root=document.body;if(root&&window.MutationObserver)new MutationObserver(update).observe(root,{subtree:true,attributes:true,attributeFilter:['class','style']});
   ['status-text','mat-select','strip-material-select'].forEach(function(id){var x=el(id);if(x){x.addEventListener('change',update);x.addEventListener('input',update);}});
   document.querySelectorAll('#install-panel button').forEach(function(x){x.addEventListener('click',function(){setTimeout(update,0);});});
   update();
