@@ -3142,12 +3142,9 @@
                             joint.position.set(p.x, roomH - 0.001, p.z);
                             scene.add(joint); _track(joint);
                         }
-                        let trackModules = Array.isArray(f.track_modules) && f.track_modules.length ? f.track_modules.slice(0, 24) : null;
-                        if (!trackModules) {
-                            const spacing = Math.max(0.45, Math.min(2.0, (Number(f.track_spacing_cm) || 90) / 100));
-                            const count = Math.max(1, Math.min(24, Math.floor(totalLen / spacing)));
-                            trackModules = Array.from({ length: count }, (_, i) => ({ type: f.track_module_type || 'spot', position: (i + 1) / (count + 1) }));
-                        }
+                        // На магнитной шине отображаются только реально добавленные пользователем модули.
+                        // Длина трека и старые настройки шага не создают светильники автоматически.
+                        const trackModules = Array.isArray(f.track_modules) ? f.track_modules.slice(0, 24) : [];
                         trackModules.forEach(function (trackModule, moduleIndex) {
                             const dist = Math.max(0.12, Math.min(totalLen - 0.12, Number(trackModule.position) * totalLen));
                             const moduleType = ['spot', 'linear', 'pendant', 'corner'].includes(trackModule.type) ? trackModule.type : 'spot';
@@ -3269,7 +3266,9 @@
                             });
                         });
                     }
-                    // Световая полоса 15 Вт/м — число точек подстраиваем под оставшийся бюджет
+                    // Автоматическая линейная подсветка относится только к обычной LED-полосе.
+                    // Магнитный трек освещается исключительно установленными модулями.
+                    if (!isTrack) {
                     const stripWatts = totalLen * LIGHT_WATTS.strip_per_m;
                     var nIdeal = Math.max(2, Math.min(isMobile3d ? 5 : 8, Math.ceil(totalLen / 1.15)));
                     var nCap = Math.max(1, remainingStripLights());
@@ -3313,6 +3312,7 @@
                     );
                     scene.add(fill);
                     ceilingLights.push({ kind: sk, light: fill, mesh: null, baseIntensity: fillI, baseEmissive: 0, onColor: 0xfff8e0 });
+                    } // end ordinary LED strip lighting
                     // HemisphereLight — глобальный, не трекаем в группу полосы
                     // У световой полосы — мягкие сферические стыки; у трека стыки уже выполнены профильными коннекторами.
                     if (!isTrack) {
