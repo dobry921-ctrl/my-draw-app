@@ -2646,10 +2646,14 @@
                     v.mat.needsUpdate = true;
                 });
                 ceilReflectMats.forEach(function (m) {
-                    if (m.envMapIntensity !== undefined) m.envMapIntensity = isNight ? 0.25 : 0.95;
-                    else if (m.reflectivity !== undefined) m.reflectivity = isNight ? 0.05 : 0.15;
+                    if (m.envMapIntensity !== undefined) m.envMapIntensity = isNight ? 0.55 : 0.95;
+                    else if (m.reflectivity !== undefined) m.reflectivity = isNight ? 0.09 : 0.15;
                     m.needsUpdate = true;
                 });
+                if (nightCeilingFill) {
+                    const anyCeilingLightOn = Object.values(lightKindState).some(Boolean);
+                    nightCeilingFill.intensity = isNight && anyCeilingLightOn ? 0.72 : 0;
+                }
                 invalidate();
             }
 
@@ -2819,6 +2823,9 @@
             } catch (eWaitCh) {}
 
             const ceilingLights = [];
+            // Ночной мягкий заполняющий свет направлен снизу вверх на потолок.
+            // Он включается только при активном освещении и не зависит от типа светильников.
+            let nightCeilingFill = null;
             // Группы для перетаскивания приборов в виде «сверху» (реалтайм + синхронизация с fixtures)
             const movableGroups = [];
             let topDownOn = false; // объявлен рано — applyCam читает флаг
@@ -2845,6 +2852,17 @@
                 floating: false
             };
             lightsOn = Object.values(lightKindState).some(Boolean);
+            try {
+                const cx = points.reduce(function (v, p) { return v + toM(p.x, p.y).x; }, 0) / Math.max(1, points.length);
+                const cz = points.reduce(function (v, p) { return v + toM(p.x, p.y).z; }, 0) / Math.max(1, points.length);
+                nightCeilingFill = new THREE.DirectionalLight(0xffead0, 0);
+                nightCeilingFill.position.set(cx, 0.15, cz);
+                nightCeilingFill.target.position.set(cx, roomH, cz);
+                nightCeilingFill.castShadow = false;
+                nightCeilingFill.userData.isNightCeilingFill = true;
+                scene.add(nightCeilingFill);
+                scene.add(nightCeilingFill.target);
+            } catch (eNightFill) { nightCeilingFill = null; }
             // Подсветка парящего профиля (накоплена при стенах)
             if (pendingFloatingLights.length) {
                 pendingFloatingLights.forEach(function (item) {
@@ -3959,6 +3977,8 @@
 
             function applyLightKindVisibility() {
                 // Выкл. свет = гасим излучение, корпус/трек/полоса ОСТАЮТСЯ видимыми
+                const anyCeilingLightOn = Object.values(lightKindState).some(Boolean);
+                if (nightCeilingFill) nightCeilingFill.intensity = isNight && anyCeilingLightOn ? 0.72 : 0;
                 ceilingLights.forEach(item => {
                     const on = lightKindState[item.kind] !== false;
                     if (item.light) item.light.intensity = on ? item.baseIntensity : 0;
