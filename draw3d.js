@@ -3172,16 +3172,16 @@
                             if (moduleType === 'linear') {
                                 // Прежняя узкая форма линейного модуля, но утопленная в плоскость потолка.
                                 const linearBodyMat = new THREE.MeshStandardMaterial({ color: 0x343a40, roughness: 0.86, metalness: 0.22 });
-                                const linearBody = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.007, 0.032), linearBodyMat);
-                                linearBody.position.y = -0.0035; module.add(linearBody);
+                                const linearBody = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.0022, 0.032), linearBodyMat);
+                                linearBody.position.y = -0.0011; module.add(linearBody);
                                 const endCapMat = new THREE.MeshStandardMaterial({ color: 0x454b51, roughness: 0.88, metalness: 0.16 });
                                 [-0.164, 0.164].forEach(function (x) {
-                                    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.010, 0.006, 0.034), endCapMat);
-                                    cap.position.set(x, -0.0035, 0); module.add(cap);
+                                    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.010, 0.0022, 0.034), endCapMat);
+                                    cap.position.set(x, -0.0011, 0); module.add(cap);
                                 });
                                 const diffuserMat = new THREE.MeshStandardMaterial({ color: 0x8f969c, emissive: 0xffdca0, emissiveIntensity: 0, roughness: 0.98, metalness: 0.0 });
-                                lens = new THREE.Mesh(new THREE.BoxGeometry(0.294, 0.0018, 0.024), diffuserMat);
-                                lens.position.set(0, -0.0012, 0); module.add(lens);
+                                lens = new THREE.Mesh(new THREE.BoxGeometry(0.294, 0.0012, 0.024), diffuserMat);
+                                lens.position.set(0, -0.0022, 0); module.add(lens);
                                 moduleBaseEmissive = 2.35;
                             } else if (moduleType === 'corner') {
                                 const cornerBodyMat = new THREE.MeshStandardMaterial({ color: 0x252a30, roughness: 0.72, metalness: 0.42 });
@@ -3226,12 +3226,12 @@
                             // Отдельные источники света линейного модуля и спота.
                             let trackSpotLight = null, trackModuleLight = null, trackModuleHalo = null, trackSpotBeam = null;
                             if (moduleType === 'linear' && trackLinearLightCount < trackLinearLightLimit) {
-                                const linearIntensity = Math.max(0.8, wattsToIntensity(18) * 4.0);
-                                trackModuleLight = addCappedPointLight(0xffefd5, linearIntensity, isMobile3d ? 3.8 : 4.6, 2);
+                                const linearIntensity = Math.max(0.8, wattsToIntensity(18) * 5.2);
+                                trackModuleLight = addCappedPointLight(0xffefd5, linearIntensity, isMobile3d ? 4.2 : 5.0, 2);
                                 if (trackModuleLight) {
                                     // Источник располагается непосредственно под рассеивателем,
                                     // а не над плоскостью полотна.
-                                    trackModuleLight.position.set(px, roomH - 0.22, pz);
+                                    trackModuleLight.position.set(px, roomH - 0.045, pz);
                                     trackLinearLightCount++;
                                     _track(trackModuleLight);
                                 }
@@ -3239,7 +3239,7 @@
                             if (moduleType === 'spot' && trackSpotLightCount < trackSpotLightLimit) {
                                 const aimRad = (Math.max(-45, Math.min(45, Number(trackModule.aim) || 0)) * Math.PI) / 180;
                                 const spotIntensity = Math.max(1.0, wattsToIntensity(LIGHT_WATTS.spot) * 9);
-                                trackSpotLight = addCappedSpotLight(0xfff6e8, spotIntensity, 4.2, 0.38, 0.92);
+                                trackSpotLight = addCappedSpotLight(0xfff6e8, spotIntensity, 5.5, 0.55, 0.55);
                                 if (trackSpotLight) {
                                     const lightY = roomH - 0.1125;
                                     trackSpotLight.position.set(px, lightY, pz);
