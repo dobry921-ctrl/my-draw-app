@@ -364,20 +364,20 @@
             scrollbar-width:none; -webkit-overflow-scrolling:touch;
         }
         .top-buttons::-webkit-scrollbar { display:none; }
-        .btn {
+        #top-bar .btn, .bottom-panel .btn, #strip-mini-panel .btn, #light-drag-bar .btn, #plan-photo-toolbar .btn {
             min-height:38px; padding:8px 12px; border-radius:10px;
             font-size:12px; font-weight:700; letter-spacing:.005em;
             box-shadow:0 1px 2px rgba(20,35,55,.08);
             transition:background .15s ease,border-color .15s ease,transform .15s ease;
         }
-        .btn:active { opacity:1; transform:translateY(1px); }
-        .btn-outline {
+        #top-bar .btn:active, .bottom-panel .btn:active, #strip-mini-panel .btn:active, #light-drag-bar .btn:active, #plan-photo-toolbar .btn:active { opacity:1; transform:translateY(1px); }
+        #top-bar .btn-outline, .bottom-panel .btn-outline, #strip-mini-panel .btn-outline, #light-drag-bar .btn-outline, #plan-photo-toolbar .btn-outline {
             background:#fff; color:#334155; border:1px solid #cbd5e1; box-shadow:none;
         }
-        .btn-outline:active { background:var(--ui-blue-soft); border-color:#8bb8ed; }
-        .btn-accent { background:var(--ui-orange); color:#fff; }
-        .btn-success { background:var(--ui-green); color:#fff; }
-        .btn-danger { background:#fff1f1; color:#b4232b; border:1px solid #f0c6c8; box-shadow:none; }
+        #top-bar .btn-outline:active, .bottom-panel .btn-outline:active, #strip-mini-panel .btn-outline:active, #light-drag-bar .btn-outline:active, #plan-photo-toolbar .btn-outline:active { background:var(--ui-blue-soft); border-color:#8bb8ed; }
+        #top-bar .btn-accent, .bottom-panel .btn-accent, #strip-mini-panel .btn-accent, #light-drag-bar .btn-accent, #plan-photo-toolbar .btn-accent { background:var(--ui-orange); color:#fff; }
+        #top-bar .btn-success, .bottom-panel .btn-success, #strip-mini-panel .btn-success, #light-drag-bar .btn-success, #plan-photo-toolbar .btn-success { background:var(--ui-green); color:#fff; }
+        #top-bar .btn-danger, .bottom-panel .btn-danger, #strip-mini-panel .btn-danger, #light-drag-bar .btn-danger, #plan-photo-toolbar .btn-danger { background:#fff1f1; color:#b4232b; border:1px solid #f0c6c8; box-shadow:none; }
         /* Понятная шкала этапов */
         #client-progress {
             gap:7px; padding:9px 12px 8px; background:#fff;
@@ -463,7 +463,7 @@
             padding:10px 12px; gap:8px;
         }
         #strip-mini-panel .btn, #light-drag-bar .btn { min-height:38px; border-radius:9px; }
-        button:focus-visible { outline:3px solid rgba(23,105,194,.28); outline-offset:2px; }
+        #top-bar button:focus-visible, .bottom-panel button:focus-visible, #strip-mini-panel button:focus-visible, #light-drag-bar button:focus-visible, #plan-photo-toolbar button:focus-visible { outline:3px solid rgba(23,105,194,.28); outline-offset:2px; }
         @media (max-width:520px) {
             #top-bar { align-items:flex-start; padding:8px 9px; gap:7px; }
             .title-info { min-width:88px; max-width:100px; }
