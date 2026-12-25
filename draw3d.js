@@ -3157,12 +3157,15 @@
                             const dist = Math.max(0.12, Math.min(totalLen - 0.12, Number(trackModule.position) * totalLen));
                             const moduleType = ['spot', 'linear', 'linear_rotate'].includes(trackModule.type) ? trackModule.type : 'spot';
                             let acc = 0, px = ptsM[0].x, pz = ptsM[0].z, angle = 0;
+                            let moduleSegmentLength = totalLen, moduleSegmentOffset = 0;
                             for (let s = 0; s < segs.length; s++) {
                                 if (acc + segs[s].len >= dist) {
                                     const tt = (dist - acc) / segs[s].len;
                                     px = segs[s].a.x + segs[s].dx * tt;
                                     pz = segs[s].a.z + segs[s].dz * tt;
                                     angle = -Math.atan2(segs[s].dz, segs[s].dx);
+                                    moduleSegmentLength = segs[s].len;
+                                    moduleSegmentOffset = dist - acc;
                                     break;
                                 }
                                 acc += segs[s].len;
@@ -3175,17 +3178,24 @@
                             module.add(adapter);
                             let lens, moduleBaseEmissive = 0;
                             if (moduleType === 'linear' || moduleType === 'linear_rotate') {
-                                // Прежняя узкая форма линейного модуля, но утопленная в плоскость потолка.
+                                // Линейный модуль остаётся внутри габарита магнитной шины:
+                                // длина подстраивается под прямой участок и точку установки,
+                                // поперечная ширина меньше ширины профиля.
+                                const availableHalf = Math.max(0, Math.min(moduleSegmentOffset, moduleSegmentLength - moduleSegmentOffset));
+                                const linearLength = Math.max(0.012, Math.min(0.34, availableHalf * 2 - 0.008));
+                                const linearWidth = 0.020;
                                 const linearBodyMat = new THREE.MeshStandardMaterial({ color: 0x343a40, roughness: 0.86, metalness: 0.22 });
-                                const linearBody = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.0022, 0.032), linearBodyMat);
+                                const linearBody = new THREE.Mesh(new THREE.BoxGeometry(linearLength, 0.0022, linearWidth), linearBodyMat);
                                 linearBody.position.y = -0.0011; module.add(linearBody);
                                 const endCapMat = new THREE.MeshStandardMaterial({ color: 0x454b51, roughness: 0.88, metalness: 0.16 });
-                                [-0.164, 0.164].forEach(function (x) {
-                                    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.010, 0.0022, 0.034), endCapMat);
+                                const capOffset = Math.max(0, linearLength / 2 - 0.005);
+                                [-capOffset, capOffset].forEach(function (x) {
+                                    const cap = new THREE.Mesh(new THREE.BoxGeometry(Math.min(0.010, linearLength), 0.0022, linearWidth + 0.002), endCapMat);
                                     cap.position.set(x, -0.0011, 0); module.add(cap);
                                 });
                                 const diffuserMat = new THREE.MeshStandardMaterial({ color: 0x8f969c, emissive: 0xffdca0, emissiveIntensity: 0, roughness: 0.98, metalness: 0.0 });
-                                lens = new THREE.Mesh(new THREE.BoxGeometry(0.294, 0.0012, 0.024), diffuserMat);
+                                const diffuserLength = Math.max(0.008, linearLength - 0.036);
+                                lens = new THREE.Mesh(new THREE.BoxGeometry(diffuserLength, 0.0012, 0.014), diffuserMat);
                                 lens.position.set(0, -0.0022, 0); module.add(lens);
                                 moduleBaseEmissive = 2.35;
                             } else if (moduleType === 'corner') {
