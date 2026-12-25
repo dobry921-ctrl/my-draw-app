@@ -3182,7 +3182,12 @@
                                 // длина подстраивается под прямой участок и точку установки,
                                 // поперечная ширина меньше ширины профиля.
                                 const availableHalf = Math.max(0, Math.min(moduleSegmentOffset, moduleSegmentLength - moduleSegmentOffset));
-                                const linearLength = Math.max(0.012, Math.min(0.34, availableHalf * 2 - 0.008));
+                                // Обычный линейный модуль не выходит за концы сегмента шины.
+                                // Поворотный вариант дополнительно ограничен шириной профиля 48 мм.
+                                const maxLinearLength = moduleType === 'linear_rotate' ? 0.038 : 0.34;
+                                const linearLength = Math.max(0.002, Math.min(maxLinearLength, availableHalf * 2 - 0.008));
+                                // Адаптер не должен выступать за корпус самого модуля.
+                                adapter.scale.x = Math.min(1, linearLength / 0.105);
                                 const linearWidth = 0.020;
                                 const linearBodyMat = new THREE.MeshStandardMaterial({ color: 0x343a40, roughness: 0.86, metalness: 0.22 });
                                 const linearBody = new THREE.Mesh(new THREE.BoxGeometry(linearLength, 0.0022, linearWidth), linearBodyMat);
@@ -3194,7 +3199,7 @@
                                     cap.position.set(x, -0.0011, 0); module.add(cap);
                                 });
                                 const diffuserMat = new THREE.MeshStandardMaterial({ color: 0x8f969c, emissive: 0xffdca0, emissiveIntensity: 0, roughness: 0.98, metalness: 0.0 });
-                                const diffuserLength = Math.max(0.008, linearLength - 0.036);
+                                const diffuserLength = Math.max(0.002, Math.min(linearLength - 0.004, linearLength - 0.036));
                                 lens = new THREE.Mesh(new THREE.BoxGeometry(diffuserLength, 0.0012, 0.014), diffuserMat);
                                 lens.position.set(0, -0.0022, 0); module.add(lens);
                                 moduleBaseEmissive = 2.35;
@@ -3330,7 +3335,16 @@
                     );
                     scene.add(fill);
                     ceilingLights.push({ kind: sk, light: fill, mesh: null, baseIntensity: fillI, baseEmissive: 0, onColor: 0xfff8e0 });
-                    } // end ordinary LED strip lighting
+                    } else if (isTrack) {
+                        // У магнитного трека тоже есть мягкий общий fill:
+                        // в режиме «Ночь» потолок не проваливается в почти чёрный,
+                        // а по яркости остаётся сопоставим со сценой обычной LED-полосы.
+                        const trackWatts = totalLen * LIGHT_WATTS.strip_per_m;
+                        const trackFillIntensity = wattsToIntensity(trackWatts) * 0.25 * 0.85;
+                        const trackFill = new THREE.HemisphereLight(0xfff0d8, 0x2a2830, trackFillIntensity);
+                        scene.add(trackFill);
+                        ceilingLights.push({ kind: 'track', light: trackFill, mesh: null, baseIntensity: trackFillIntensity, baseEmissive: 0, onColor: 0xfff8e0 });
+                    } // end ordinary LED strip / magnetic track lighting
                     // HemisphereLight — глобальный, не трекаем в группу полосы
                     // Полоса остаётся непрерывной: без светящихся сфер на концах и углах.
                     // цилиндры сегментов уже в сцене — подтянем по позиции
