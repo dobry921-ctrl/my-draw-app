@@ -951,14 +951,18 @@
             }
             renderer.setSize(W, H);
             // стартовые значения; адаптация в animate (этап 5)
+            // Ограничиваем стартовое разрешение: DPR 2.0 на больших экранах
+            // резко увеличивает число обрабатываемых пикселей без заметной пользы.
             let _dprTarget = isMobile3d
-                ? 1.25
-                : Math.min(window.devicePixelRatio || 1, 2.0);
+                ? 1.0
+                : Math.min(window.devicePixelRatio || 1, 1.35);
             renderer.setPixelRatio(_dprTarget);
             // Реальные тени от геометрии комнаты и мебели. Разрешение адаптировано под Telegram/WebGL.
             renderer.shadowMap.enabled = true;
             renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-            renderer.shadowMap.autoUpdate = true;
+            // Комната и мебель статичны: тени считаем один раз при сборке сцены.
+            // Камера и режимы света могут меняться без повторного рендера shadow map.
+            renderer.shadowMap.autoUpdate = false;
             renderer.setClearColor(0x1a1a1a, 1);
             if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
             if (renderer.outputColorSpace !== undefined) renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -6014,6 +6018,8 @@ async function captureCeilingPhotoForKP() {
             } catch (shadowSetupError) {
                 console.warn('[DobryMaster 3D] shadow setup skipped:', shadowSetupError);
             }
+            // Первый кадр теней обязателен; дальше карта остаётся закешированной.
+            renderer.shadowMap.needsUpdate = true;
 
             // Десктоп: bloom + vignette (+ FXAA дешёвый, dithering на всех)
             // Мобилка: bloom + vignette + FXAA (MSAA выключен)
@@ -6140,7 +6146,7 @@ async function captureCeilingPhotoForKP() {
             // Адаптивный DPR (ТЗ P1-5)
             let _fpsAccum = 0, _fpsFrames = 0, _dprLastChange = 0;
             const _dprMin = isMobile3d ? 0.85 : 1.0;
-            const _dprMax = isMobile3d ? 1.0 : Math.min(window.devicePixelRatio || 1, 1.5);
+            const _dprMax = isMobile3d ? 1.0 : Math.min(window.devicePixelRatio || 1, 1.35);
             const animate = () => {
                 if (window.DMPhotoModeActive) {
                     _threeAnim = null;
