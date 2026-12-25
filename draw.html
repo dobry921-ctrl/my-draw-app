@@ -574,10 +574,10 @@
                 Нарисуйте шину. Затем выберите модуль и нажмите на нужное место шины. Модули можно перетаскивать и удалять.
             </div>
             <div id="track-module-toolbar" style="display:none;gap:5px;flex-wrap:wrap;margin:5px 0 8px;padding:7px;background:#f4f7fb;border:1px solid #dce4ee;border-radius:8px;">
-                <button type="button" class="btn btn-outline" style="flex:1;min-width:85px;padding:8px 5px;font-size:12px;" onclick="armTrackModulePlacement(selectedFixtureIdx,'linear')">▰ Линейный</button>
-                <button type="button" class="btn btn-outline" style="flex:1;min-width:70px;padding:8px 5px;font-size:12px;" onclick="armTrackModulePlacement(selectedFixtureIdx,'spot')">● Спот</button>
-                <button type="button" class="btn btn-outline" style="flex:1;min-width:115px;padding:8px 5px;font-size:12px;" onclick="armTrackModulePlacement(selectedFixtureIdx,'linear_rotate')">↻ Линейный поворот</button>
-                <button type="button" class="btn btn-outline" style="flex:1;min-width:90px;padding:8px 5px;font-size:12px;color:#b42318;border-color:#e5a5a0;" onclick="armTrackModuleRemoval(selectedFixtureIdx)">✕ Удалить модуль</button>
+                <button type="button" data-track-choice="linear" class="track-module-choice" style="flex:1;min-width:85px;padding:8px 5px;font-size:12px;background:#e5edf6;border:1px solid #b9cadd;color:#34516d;border-radius:7px;" onclick="armTrackModulePlacement(selectedFixtureIdx,'linear')">▰ Линейный</button>
+                <button type="button" data-track-choice="spot" class="track-module-choice" style="flex:1;min-width:70px;padding:8px 5px;font-size:12px;background:#f7efdc;border:1px solid #e4d2a6;color:#735d2c;border-radius:7px;" onclick="armTrackModulePlacement(selectedFixtureIdx,'spot')">● Спот</button>
+                <button type="button" data-track-choice="linear_rotate" class="track-module-choice" style="flex:1;min-width:115px;padding:8px 5px;font-size:12px;background:#eee8f5;border:1px solid #d0c0e0;color:#624c79;border-radius:7px;" onclick="armTrackModulePlacement(selectedFixtureIdx,'linear_rotate')">↻ Линейный поворот</button>
+                <button type="button" class="btn btn-outline" style="flex:1;min-width:90px;padding:8px 5px;font-size:12px;background:#f7e7e7;border:1px solid #e2bcbc;color:#854747;border-radius:7px;" onclick="armTrackModuleRemoval(selectedFixtureIdx)">✕ Удалить модуль</button>
             </div>
             <div id="track-module-options" style="display:none;gap:6px;align-items:center;margin:3px 0 7px;">
                 <label style="font-size:11px;color:#596579;flex:1;">Модуль</label>
@@ -1502,6 +1502,15 @@
 
         let pendingTrackModuleType = null;
         let pendingTrackModuleRemaining = 0;
+        function setTrackModuleChoiceActive(type) {
+            document.querySelectorAll('[data-track-choice]').forEach(btn => {
+                const active = btn.getAttribute('data-track-choice') === type;
+                btn.style.filter = active ? 'saturate(1.12)' : 'saturate(0.82)';
+                btn.style.boxShadow = active ? 'inset 0 0 0 2px rgba(45,65,85,.22), 0 1px 4px rgba(0,0,0,.10)' : 'none';
+                btn.style.fontWeight = active ? '700' : '500';
+                btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+        }
         function armTrackModulePlacement(fixtureIdx, type) {
             const track = fixtures[fixtureIdx];
             if (!track || !((track.type === 'strip' || track.type === 'track') && /трек|track/i.test(track.material || ''))) {
@@ -1511,8 +1520,9 @@
             if (!['spot','linear','linear_rotate'].includes(type)) return;
             selectedFixtureIdx = fixtureIdx;
             pendingTrackModuleType = type;
-            pendingTrackModuleRemaining = 1;
-            showToast('Выбран модуль «' + ({spot:'Спот',linear:'Линейный',linear_rotate:'Линейный поворот'}[type]) + '». Нажмите на нужное место магнитной шины.', 3000);
+            pendingTrackModuleRemaining = -1; // Непрерывная расстановка до выбора другой команды.
+            setTrackModuleChoiceActive(type);
+            showToast('Выбран «' + ({spot:'Спот',linear:'Линейный',linear_rotate:'Линейный поворот'}[type]) + '». Нажимайте на шину для установки нужного количества модулей.', 3000);
             draw();
         }
         function armTrackModuleRemoval(fixtureIdx) {
@@ -1578,10 +1588,12 @@
             modules.push({ id: modules.length + 1, type: type, position: Math.max(0.005, Math.min(0.995, best.position)), aim: 0 });
             modules.sort((a,b) => a.position - b.position);
             modules.forEach((m,i) => { m.id = i + 1; });
-            pendingTrackModuleRemaining = Math.max(0, pendingTrackModuleRemaining - 1);
-            if (pendingTrackModuleRemaining <= 0) pendingTrackModuleType = null;
+            if (pendingTrackModuleRemaining > 0) {
+                pendingTrackModuleRemaining = Math.max(0, pendingTrackModuleRemaining - 1);
+                if (pendingTrackModuleRemaining <= 0) pendingTrackModuleType = null;
+            }
             selectedFixtureIdx = bestIdx; updateFixtureList(); draw();
-            showToast(pendingTrackModuleRemaining ? 'Модуль добавлен. Осталось разместить: ' + pendingTrackModuleRemaining : 'Все выбранные модули размещены', 1400);
+            showToast(pendingTrackModuleRemaining < 0 ? 'Модуль добавлен. Режим установки активен.' : (pendingTrackModuleRemaining ? 'Модуль добавлен. Осталось разместить: ' + pendingTrackModuleRemaining : 'Все выбранные модули размещены'), 1400);
             return true;
         }
         // Можно перетащить кнопку на шину либо выбрать тип и нажать на шину.
