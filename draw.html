@@ -534,6 +534,38 @@
             #drawing-metrics { bottom:5px; left:5px; right:5px; padding:5px 7px; border-radius:9px; }
         }
 
+
+        /* Drawing workspace gets the available viewport; tool panels overlay it. */
+        html, body { height:100%; min-height:0; }
+        body { min-height:0; }
+        #top-bar { flex:0 0 auto; min-height:46px; padding:5px 10px; }
+        #client-progress { flex:0 0 auto; padding:5px 10px 4px; gap:5px; }
+        .client-step { font-size:9px; }
+        .client-step .client-step-line { height:3px; margin-bottom:3px; }
+        #canvas-container { flex:1 1 0; min-height:0; height:auto; }
+        .bottom-panel { max-height:40vh; overflow-y:auto; overscroll-behavior:contain; }
+        #install-panel.active { min-height:0; max-height:40vh; }
+        #bottom-input-bar.active { max-height:none; }
+        #client-guide { max-width:440px; right:auto; }
+        @media (max-width:520px) {
+            #top-bar { min-height:40px; padding:4px 6px; }
+            #client-progress { padding:3px 6px 2px; gap:3px; }
+            .client-step { font-size:8px; }
+            #canvas-container { min-height:0; }
+            .bottom-panel, #install-panel.active { max-height:30vh; min-height:0; }
+            #bottom-input-bar.active { max-height:none; }
+            #client-guide { max-width:calc(100% - 12px); }
+        }
+        @media (min-width:521px) {
+            #top-bar .btn { min-height:32px; padding:6px 9px; }
+            .bottom-panel { padding:10px 12px calc(10px + env(safe-area-inset-bottom)); gap:5px; }
+            .bottom-panel .panel-title { font-size:14px; }
+            .bottom-panel .hint { font-size:11px; margin-bottom:3px; }
+            .catalog-select, #side-input, .color-row input { min-height:36px; padding:7px 10px; font-size:13px; }
+            .mat-btn, .install-mode-btn, .profile-pick button, .sw-btn, .plan-mode-btn, .track-module-choice, .sp-shape-btn { min-height:34px; padding:6px 8px; font-size:11px; }
+            .bottom-panel .btn { min-height:34px; padding:6px 10px; font-size:11px; }
+        }
+
         #material-panel .panel-title{}
 </style>
 
@@ -6723,7 +6755,7 @@ function getCurrentCeilingPayload() {
         }
 
         </script>
-        <script src="draw3d.js?v=20261225-drawing-first-mobile-v34"></script>
+        <script src="draw3d.js?v=20261225-max-canvas-workspace-v35"></script>
         <!-- 3D-модуль вынесен в draw3d.js (не встраивать обратно целиком) -->
         <script>
         // ---- Каталог карнизов из URL (?cornices=Имя1|Имя2) ----
