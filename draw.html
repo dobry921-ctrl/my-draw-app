@@ -1837,6 +1837,8 @@
         }
 
         canvas.addEventListener('pointerdown', e => {
+            // Для мыши принимаем только ЛКМ. ПКМ/колесо не запускают ни монтаж, ни панорамирование.
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
             if (activePointers.some(p => p.id === e.pointerId)) return;
             activePointers.push({ id: e.pointerId, x: e.clientX, y: e.clientY });
             if (activePointers.length === 1) {
@@ -1917,6 +1919,18 @@
             }
         });
         canvas.addEventListener('pointermove', e => {
+            // Hover мыши после одиночного клика никогда не двигает чертёж.
+            // Панорамирование мышью возможно только при физически зажатой ЛКМ.
+            if (e.pointerType === 'mouse' && !(e.buttons & 1)) {
+                const staleIdx = activePointers.findIndex(p => p.id === e.pointerId);
+                if (staleIdx !== -1) activePointers.splice(staleIdx, 1);
+                if (activeDragPointerId === e.pointerId) {
+                    dragFixture = null; dragLiveLabel = null; activeDragPointerId = null;
+                    lockScrollForDrag(false);
+                }
+                if (!activePointers.length) { activeGesture = null; lastPanPos = null; isDragging = false; }
+                return;
+            }
             let idx = activePointers.findIndex(p => p.id === e.pointerId);
             if (idx !== -1) { activePointers[idx].x = e.clientX; activePointers[idx].y = e.clientY; }
             if (activePointers.length === 1) {
@@ -1931,6 +1945,7 @@
                 }
                 // Pan разрешён только для жеста, начатого на пустом месте.
                 if (activeGesture !== 'pan') return;
+                if (e.pointerType === 'mouse' && !(e.buttons & 1)) return;
                 let dx = e.clientX - lastPanPos.x, dy = e.clientY - lastPanPos.y;
                 if (Math.hypot(dx, dy) > 5) isDragging = true;
                 if (isDragging) {
@@ -1959,7 +1974,18 @@
         const handlePointerEnd = (e) => {
             // Защита от повторного завершения одного pointer в Telegram WebView.
             let idx = activePointers.findIndex(p => p.id === e.pointerId);
-            if (idx === -1) return;
+            if (idx === -1) {
+                // Страховка от потерянного pointerup: мышь не должна оставаться в режиме pan.
+                if (e.pointerType === 'mouse' || activeDragPointerId === e.pointerId) {
+                    activePointers = activePointers.filter(p => p.id !== e.pointerId);
+                    if (!activePointers.length) {
+                        activeGesture = null; lastPanPos = null; isDragging = false;
+                        dragFixture = null; dragLiveLabel = null; activeDragPointerId = null;
+                        lockScrollForDrag(false);
+                    }
+                }
+                return;
+            }
             if (idx !== -1) {
                 if (dragFixture && (activeDragPointerId == null || e.pointerId === activeDragPointerId)) {
                     const di = dragFixture.idx;
