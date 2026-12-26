@@ -631,8 +631,8 @@ def catalog_url_params() -> str:
 
     lightings, strips = [], []
     strip_markers = (
-        "полос", "световая лини", "лента", "led", "трек",
-        "track", "strip",
+        "полос", "световая лини", "лента", "светодиодная лента",
+        "led-лен", "led лен", "трек", "track", "strip",
     )
     meter_units = {
         "м", "м.", "пог.м", "пог. м", "м.п.", "м/п",
