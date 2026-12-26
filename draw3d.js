@@ -1924,9 +1924,26 @@
                     pendingFloatingLights.push({
                         light: null, mesh: joint, baseI: 0, baseEmissive: 1.15, onColor: 0xfff4c8, offColor: 0x444440
                     });
-                    // Не создаём PointLight: даже несколько точечных источников дают
-                    // пересечения ярких пятен и неравномерный засвет. Освещение профиля
-                    // отображается непрерывной wall-wash-плоскостью выше.
+                    // Дополнительный мягкий свет в комнату. Источники распределены
+                    // вдоль профиля с перекрывающимися зонами, поэтому они не дают
+                    // отдельной яркой точки, но реально освещают стены и интерьер.
+                    const floatLightCount = Math.max(3, Math.min(10, Math.ceil(len / 0.55)));
+                    const floatRoomIntensity = wattsToIntensity(floatWatts) * 0.42 / floatLightCount;
+                    for (let fi = 0; fi < floatLightCount; fi++) {
+                        const t = (fi + 0.5) / floatLightCount;
+                        const roomLight = addCappedPointLight(0xffefd2, floatRoomIntensity, 3.8, 1.65);
+                        if (!roomLight) break;
+                        roomLight.position.set(
+                            a.x + (b.x - a.x) * t + nx * 0.32,
+                            roomH - 0.18,
+                            a.z + (b.z - a.z) * t + nz * 0.32
+                        );
+                        pendingFloatingLights.push({
+                            light: roomLight, mesh: null, halo: null,
+                            baseI: floatRoomIntensity, baseEmissive: 0,
+                            onColor: 0xfff2dc, offColor: 0x444440
+                        });
+                    }
                 }
             }
 
