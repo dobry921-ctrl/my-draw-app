@@ -2098,9 +2098,12 @@
                 isDragging = false;
                 dragFixture = null;
                 dragLiveLabel = null;
-                activeGesture = (hasTouchInput && state === 'DRAWING') ? 'tap' : 'pan';
+                activeGesture = hasTouchInput ? 'tap' : 'pan';
                 activeDragPointerId = null;
-                if (hasTouchInput && state === 'DRAWING') {
+                if (hasTouchInput) {
+                    // На телефоне одиночное касание всегда считается тапом для размещения.
+                    // Pointer Capture удерживает последовательность событий внутри canvas,
+                    // чтобы Telegram WebView не терял pointerup и не превращал тап в pan.
                     e.preventDefault();
                     try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
                 }
