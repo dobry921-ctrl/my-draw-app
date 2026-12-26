@@ -253,7 +253,7 @@ export async function renderDobryPBRScene(data) {
   const conv=poly=>poly.map(p=>({x:(p.x-cx)/100*fit,z:(p.y-cy)/100*fit}));const polygons=rawRooms.map(conv);
   const bounds={minX:Math.min(...polygons.flat().map(p=>p.x)),maxX:Math.max(...polygons.flat().map(p=>p.x)),minZ:Math.min(...polygons.flat().map(p=>p.z)),maxZ:Math.max(...polygons.flat().map(p=>p.z))};
   const height=Math.max(2.2,Math.min(4,Number(data.roomHeightM)||2.7));
-  const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true,powerPreference:isMobile?'high-performance':'high-performance',alpha:false,stencil:false});
+  const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true,powerPreference:isMobile?'default':'high-performance',alpha:false,stencil:false});
   console.info('[Dobry PBR] Starting with shared Three.js runtime; no module CDN imports.');
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,isMobile?1.4:1.65));renderer.setSize(W,H);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;if ('outputColorSpace' in renderer && THREE.SRGBColorSpace) renderer.outputColorSpace=THREE.SRGBColorSpace;
   else if (THREE.sRGBEncoding) renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.22;renderer.setClearColor(0xcbd7e2,1);
