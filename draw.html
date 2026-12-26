@@ -238,6 +238,15 @@
         .bottom-panel .panel-title { font-size:0.85rem; }
         .bottom-panel .hint { font-size:0.7rem; }
         #finish-strip-btn { display: none; margin-top: 4px; }
+        #strip-mini-panel { bottom: calc(76px + env(safe-area-inset-bottom)) !important; }
+        #finish-strip-floating {
+            display:none; position:fixed; left:50%; bottom:calc(12px + env(safe-area-inset-bottom));
+            transform:translateX(-50%); width:min(92vw,420px); min-height:50px; padding:12px 18px;
+            border:0; border-radius:16px; background:#16824b; color:#fff; font-size:15px;
+            font-weight:800; letter-spacing:.01em; box-shadow:0 6px 22px rgba(0,0,0,.32);
+            z-index:10000; touch-action:manipulation; pointer-events:auto;
+        }
+        #finish-strip-floating:active { transform:translateX(-50%) scale(.98); background:#11683c; }
         #light-drag-bar {
             position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
             background: rgba(255,255,255,0.96);
@@ -706,6 +715,7 @@
             <button class="btn btn-outline" onclick="undoStripPoint()">↩</button>
             <button class="btn btn-accent" onclick="finishStrip()">Готово</button>
         </div>
+        <button type="button" id="finish-strip-floating" onclick="finishStrip()" aria-label="Завершить построение световой полосы">✓ Завершить полосу</button>
         <div id="light-drag-bar">
             <button type="button" class="btn btn-outline" onclick="restoreInstallPanelFromLight()">☰ Панель</button>
             <button type="button" class="btn btn-accent" id="rotate-strip-btn" onclick="rotateSelectedStrip(90)" style="display:none;">↻ 90°</button>
@@ -1713,6 +1723,9 @@
 
         // --- Pointer / zoom / drag fixtures ---
         let activePointers = [];
+        // Telegram WebView на некоторых устройствах маркирует касание как mouse.
+        // Определяем сенсорный ввод по возможностям устройства, а не только pointerType.
+        const hasTouchInput = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
         let isDragging = false, lastPanPos = null, initialPinchDist = null, initialZoom = 1;
         let dragFixture = null; // { idx, grabDx, grabDy, liveOffsets }
         let dragLiveLabel = null;
@@ -2085,8 +2098,12 @@
                 isDragging = false;
                 dragFixture = null;
                 dragLiveLabel = null;
-                activeGesture = (e.pointerType === 'touch' && state === 'DRAWING') ? 'tap' : 'pan';
+                activeGesture = (hasTouchInput && state === 'DRAWING') ? 'tap' : 'pan';
                 activeDragPointerId = null;
+                if (hasTouchInput && state === 'DRAWING') {
+                    e.preventDefault();
+                    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+                }
                 // захват светильника/полосы в режиме монтажа
                 if (state === 'INSTALL' && installMode === 'lighting' && fixtures.length) {
                     const rect = canvas.getBoundingClientRect();
@@ -2160,7 +2177,7 @@
         canvas.addEventListener('pointermove', e => {
             // Hover мыши после одиночного клика никогда не двигает чертёж.
             // Панорамирование мышью возможно только при физически зажатой ЛКМ.
-            if (e.pointerType === 'mouse' && !(e.buttons & 1)) {
+            if (!hasTouchInput && e.pointerType === 'mouse' && !(e.buttons & 1)) {
                 const staleIdx = activePointers.findIndex(p => p.id === e.pointerId);
                 if (staleIdx !== -1) activePointers.splice(staleIdx, 1);
                 if (activeDragPointerId === e.pointerId) {
@@ -2186,7 +2203,7 @@
                 if (activeGesture !== 'pan') return;
                 // На телефоне при построении контура один палец ставит точку, а не двигает холст.
                 // Панорамирование в режиме чертежа доступно двумя пальцами (pinch/pan).
-                if (e.pointerType === 'touch' && state === 'DRAWING') return;
+                if (hasTouchInput && state === 'DRAWING') return;
                 if (e.pointerType === 'mouse' && !(e.buttons & 1)) return;
                 let dx = e.clientX - lastPanPos.x, dy = e.clientY - lastPanPos.y;
                 if (Math.hypot(dx, dy) > 5) isDragging = true;
@@ -4055,11 +4072,10 @@
         function updateFinishStripBtn() {
             const btn = document.getElementById('finish-strip-btn');
             if (!btn) return;
-            if (lightingSub === 'strip' && stripDraft.length >= 2) {
-                btn.style.display = 'block';
-            } else {
-                btn.style.display = 'none';
-            }
+            const ready = state === 'INSTALL' && installMode === 'lighting' && lightingSub === 'strip' && !stripPreciseShape && stripDraft.length >= 2;
+            btn.style.display = ready ? 'block' : 'none';
+            const floating = document.getElementById('finish-strip-floating');
+            if (floating) floating.style.display = ready ? 'block' : 'none';
         }
 
         // Остальные функции монтажа без изменений, но с учётом мини-панели
@@ -4345,6 +4361,7 @@
             const modeHint = document.getElementById('lighting-mode-hint');
             const miniPanel = document.getElementById('strip-mini-panel');
             const finishBtn = document.getElementById('finish-strip-btn');
+            const floatingFinishBtn = document.getElementById('finish-strip-floating');
             const kindRow = document.getElementById('spot-kind-row');
             const placeModeRow = document.getElementById('point-place-mode-row');
             const evenRow = document.getElementById('even-place-row');
@@ -4375,6 +4392,7 @@
             } else {
                 if (miniPanel) miniPanel.style.display = 'none';
                 if (finishBtn) finishBtn.style.display = 'none';
+                if (floatingFinishBtn) floatingFinishBtn.style.display = 'none';
                 if (sub === 'spot') {
                     selectPointTypeFromSelect();
                     setPointPlaceMode(pointPlaceMode);
@@ -6758,7 +6776,7 @@ function getCurrentCeilingPayload() {
         }
 
         </script>
-        <script src="draw3d.js?v=20261226-mobile-touch-msaa-v1"></script>
+        <script src="draw3d.js?v=20261226-touch-strip-sharp-wallwash-v2"></script>
         <!-- 3D-модуль вынесен в draw3d.js (не встраивать обратно целиком) -->
         <script>
         // ---- Каталог карнизов из URL (?cornices=Имя1|Имя2) ----
