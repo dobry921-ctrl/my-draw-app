@@ -933,7 +933,7 @@
             // Узкое окно на ПК ≠ мобила: иначе лимит света падал до 10 при ширине < 900
             const isMobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
             const isMobile3d = isMobileUA; // для бюджета света / DPR
-            const useMSAA = !isMobileUA && W >= 700; // MSAA только на нормальном десктопе
+            const useMSAA = true; // сглаживание включено и на телефонах: важнее чёткие края геометрии // MSAA только на нормальном десктопе
             var renderer;
             try {
                 renderer = new THREE.WebGLRenderer({
@@ -954,7 +954,7 @@
             // Ограничиваем стартовое разрешение: DPR 2.0 на больших экранах
             // резко увеличивает число обрабатываемых пикселей без заметной пользы.
             let _dprTarget = isMobile3d
-                ? 1.0
+                ? Math.min(window.devicePixelRatio || 1, 1.4)
                 : Math.min(window.devicePixelRatio || 1, 1.35);
             renderer.setPixelRatio(_dprTarget);
             // Реальные тени от геометрии комнаты и мебели. Разрешение адаптировано под Telegram/WebGL.
@@ -1899,10 +1899,15 @@
                     });
                     // парящий профиль: 8 Вт/м
                     const floatWatts = len * LIGHT_WATTS.floating_per_m;
-                    const baseI = wattsToIntensity(floatWatts);
-                    const pl = addCappedPointLight(0xfff2dc, baseI, Math.max(2.2, len * 0.85), 2);
-                    if (pl) {
-                        pl.position.set(midX + nx * 0.08, roomH - 0.12, midZ + nz * 0.08);
+                    // Вместо одного мощного PointLight: несколько слабых источников по всей стене.
+                    // Их зоны перекрываются, поэтому засветка получается мягкой и без яркой точки.
+                    const floatSegments = Math.max(3, Math.min(8, Math.ceil(len / 0.65)));
+                    const baseI = wattsToIntensity(floatWatts) / floatSegments * 0.72;
+                    for (let fi = 0; fi < floatSegments; fi++) {
+                        const t = (fi + 0.5) / floatSegments;
+                        const pl = addCappedPointLight(0xfff2dc, baseI, 1.9, 2);
+                        if (!pl) break;
+                        pl.position.set(a.x + (b.x - a.x) * t + nx * 0.075, roomH - 0.12, a.z + (b.z - a.z) * t + nz * 0.075);
                         pendingFloatingLights.push({ light: pl, mesh: null, baseI: baseI });
                     }
                 }
@@ -6168,8 +6173,8 @@ async function captureCeilingPhotoForKP() {
             let lastT = performance.now();
             // Адаптивный DPR (ТЗ P1-5)
             let _fpsAccum = 0, _fpsFrames = 0, _dprLastChange = 0;
-            const _dprMin = isMobile3d ? 0.85 : 1.0;
-            const _dprMax = isMobile3d ? 1.0 : Math.min(window.devicePixelRatio || 1, 1.35);
+            const _dprMin = isMobile3d ? 1.0 : 1.0;
+            const _dprMax = isMobile3d ? Math.min(window.devicePixelRatio || 1, 1.4) : Math.min(window.devicePixelRatio || 1, 1.35);
             const animate = () => {
                 if (window.DMPhotoModeActive) {
                     _threeAnim = null;
