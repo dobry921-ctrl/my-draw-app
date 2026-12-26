@@ -2085,7 +2085,7 @@
                 isDragging = false;
                 dragFixture = null;
                 dragLiveLabel = null;
-                activeGesture = 'pan';
+                activeGesture = (e.pointerType === 'touch' && state === 'DRAWING') ? 'tap' : 'pan';
                 activeDragPointerId = null;
                 // захват светильника/полосы в режиме монтажа
                 if (state === 'INSTALL' && installMode === 'lighting' && fixtures.length) {
@@ -2184,6 +2184,9 @@
                 }
                 // Pan разрешён только для жеста, начатого на пустом месте.
                 if (activeGesture !== 'pan') return;
+                // На телефоне при построении контура один палец ставит точку, а не двигает холст.
+                // Панорамирование в режиме чертежа доступно двумя пальцами (pinch/pan).
+                if (e.pointerType === 'touch' && state === 'DRAWING') return;
                 if (e.pointerType === 'mouse' && !(e.buttons & 1)) return;
                 let dx = e.clientX - lastPanPos.x, dy = e.clientY - lastPanPos.y;
                 if (Math.hypot(dx, dy) > 5) isDragging = true;
@@ -2243,7 +2246,7 @@
                     snapGuides = [];
                     lockScrollForDrag(false);
                     draw();
-                } else if (activePointers.length === 1 && !isDragging) {
+                } else if (e.type !== 'pointercancel' && activePointers.length === 1 && !isDragging) {
                     let rect = canvas.getBoundingClientRect();
                     let worldPos = toWorld(e.clientX - rect.left, e.clientY - rect.top);
                     handleCanvasTap(worldPos);
@@ -6755,7 +6758,7 @@ function getCurrentCeilingPayload() {
         }
 
         </script>
-        <script src="draw3d.js?v=20261225-max-canvas-workspace-v35"></script>
+        <script src="draw3d.js?v=20261226-mobile-touch-msaa-v1"></script>
         <!-- 3D-модуль вынесен в draw3d.js (не встраивать обратно целиком) -->
         <script>
         // ---- Каталог карнизов из URL (?cornices=Имя1|Имя2) ----
