@@ -1620,6 +1620,7 @@
             // Подсветка парящего профиля: локальный список вместо глобального
             // window._pendingFloatingLights (тот «протекал» между сценами)
             const pendingFloatingLights = [];
+            let floatingRoomFillAdded = false;
 
             // Плинтус и потолочная галтель — без них комната читается как «бумажная коробка»
             const trimMat = new THREE.MeshPhongMaterial({ color: 0xf4f2ee, shininess: 30, specular: 0x222222 });
@@ -1924,9 +1925,21 @@
                     pendingFloatingLights.push({
                         light: null, mesh: joint, baseI: 0, baseEmissive: 1.15, onColor: 0xfff4c8, offColor: 0x444440
                     });
-                    // Не создаём PointLight: даже несколько точечных источников дают
-                    // пересечения ярких пятен и неравномерный засвет. Освещение профиля
-                    // отображается непрерывной wall-wash-плоскостью выше.
+                    // Мягкий общий свет от парящего профиля.
+                    // Используем один HemisphereLight на всю комнату, а не цепочку
+                    // PointLight: он даёт рассеянный равномерный вклад в освещение
+                    // стен, пола и интерьера без ярких локальных пятен вдоль профиля.
+                    if (!floatingRoomFillAdded) {
+                        floatingRoomFillAdded = true;
+                        const roomFill = new THREE.HemisphereLight(0xffedcf, 0x786f62, 0.22);
+                        roomFill.name = 'floating-profile-room-fill';
+                        scene.add(roomFill);
+                        pendingFloatingLights.push({
+                            light: roomFill, mesh: null, halo: null,
+                            baseI: 0.22, baseEmissive: 0,
+                            onColor: 0xffedcf, offColor: 0x444440
+                        });
+                    }
                 }
             }
 
