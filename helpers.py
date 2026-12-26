@@ -623,46 +623,95 @@ def price_map(mode: str = "sale") -> dict:
 
 
 def catalog_url_params() -> str:
+    """Формирует актуальный каталог ценовых позиций для Draw из БД бота."""
     films = price_names(PRICE_CAT_FILM)
     profiles = price_names(PRICE_CAT_PROFILE)
     cornices = price_names(PRICE_CAT_CORNICE)
     lighting_all = list_price_items(PRICE_CAT_LIGHTING)
+
     lightings, strips = [], []
+    strip_markers = (
+        "полос", "световая лини", "лента", "led", "трек",
+        "track", "strip",
+    )
+    meter_units = {
+        "м", "м.", "пог.м", "пог. м", "м.п.", "м/п",
+        "метр", "метры", "погонный метр",
+    }
+
     for it in lighting_all:
-        low = (it["name"] or "").lower()
-        if (it["unit"] == "м") or any(k in low for k in ("полос", "трек", "track", "strip")):
-            strips.append(it["name"])
-        else:
-            lightings.append(it["name"])
+        name = str(it.get("name") or "").strip()
+        unit = str(it.get("unit") or "").strip().lower().replace("ё", "е")
+        low = name.lower().replace("ё", "е")
+        is_strip = unit in meter_units or any(marker in low for marker in strip_markers)
+        (strips if is_strip else lightings).append(name)
+
     def _enc(names, limit=80):
         cleaned = []
-        for n in names[:limit]:
-            s = str(n).replace("|", "/").replace("&", " ").replace("=", "-").strip()
-            if s: cleaned.append(s[:40])
+        seen = set()
+        for value in names[:limit]:
+            name = str(value or "").strip()
+            if not name:
+                continue
+            # Вертикальная черта является разделителем позиций в Draw.
+            name = name.replace("|", "/").replace("&", " ").replace("=", "-")
+            key = name.casefold()
+            if key in seen:
+                continue
+            seen.add(key)
+            cleaned.append(name)
         return "|".join(cleaned)
+
     parts = []
-    if films: parts.append("films=" + quote(_enc(films), safe=""))
-    if profiles: parts.append("profiles=" + quote(_enc(profiles), safe=""))
-    if lightings: parts.append("lightings=" + quote(_enc(lightings), safe=""))
-    if strips: parts.append("strips=" + quote(_enc(strips), safe=""))
-    if cornices: parts.append("cornices=" + quote(_enc(cornices), safe=""))
+    for key, names in (
+        ("films", films),
+        ("profiles", profiles),
+        ("lightings", lightings),
+        ("strips", strips),
+        ("cornices", cornices),
+    ):
+        value = _enc(names)
+        if value:
+            # Сохраняем двойное кодирование, которое ожидает текущий draw.html:
+            # URLSearchParams декодирует первый слой, decodeURIComponent — второй.
+            parts.append(key + "=" + quote(value, safe=""))
     return "&".join(parts)
 
 
 # ======================== URL ДЛЯ DRAW ========================
 
+_CATALOG_QUERY_KEYS = {"films", "profiles", "lightings", "strips", "cornices"}
+
+
+def _url_with_catalog(parsed, extra_params=None) -> str:
+    """Собирает URL, заменяя устаревший каталог свежими данными из БД."""
+    query = [
+        (key, value)
+        for key, value in parse_qsl(parsed.query, keep_blank_values=True)
+        if key not in _CATALOG_QUERY_KEYS
+    ]
+
+    catalog = catalog_url_params()
+    if catalog:
+        for item in catalog.split("&"):
+            if "=" in item:
+                key, value = item.split("=", 1)
+                query.append((key, value))
+
+    # Контрольные параметры тоже заменяем, а не дублируем.
+    for key, value in (extra_params or []):
+        query = [(k, v) for k, v in query if k != key]
+        query.append((key, value))
+
+    return urlunparse(parsed._replace(query=urlencode(query)))
+
+
 def build_webapp_url(open3d: bool = False) -> str:
-    if not WEBAPP_URL: return ""
+    if not WEBAPP_URL:
+        return ""
     parsed = urlparse(WEBAPP_URL)
-    q = parse_qsl(parsed.query)
-    cat = catalog_url_params()
-    if cat:
-        for kv in cat.split("&"):
-            if "=" in kv:
-                k, v = kv.split("=", 1)
-                q.append((k, v))
-    if open3d: q.append(("open3d", "1"))
-    return urlunparse(parsed._replace(query=urlencode(q)))
+    extra = [("open3d", "1")] if open3d else []
+    return _url_with_catalog(parsed, extra)
 
 
 def _compact_ceiling_to_edit(c: dict) -> dict:
@@ -765,18 +814,10 @@ def build_restore_url(project_json_str: str, open3d: bool = False) -> str:
     compressed = zlib.compress(raw, 9)
     b64 = base64.urlsafe_b64encode(compressed).decode("ascii").rstrip("=")
     parsed = urlparse(WEBAPP_URL)
-    q = parse_qsl(parsed.query)
-    cat = catalog_url_params()
-    if cat:
-        for kv in cat.split("&"):
-            if "=" in kv:
-                k, v = kv.split("=", 1)
-                q.append((k, v))
-    q.append(("mode", "edit"))
-    q.append(("oid", "client"))
-    q.append(("d", b64))
-    if open3d: q.append(("open3d", "1"))
-    return urlunparse(parsed._replace(query=urlencode(q)))
+    extra = [("mode", "edit"), ("oid", "client"), ("d", b64)]
+    if open3d:
+        extra.append(("open3d", "1"))
+    return _url_with_catalog(parsed, extra)
 
 
 # ======================== РАСЧЁТ ========================
