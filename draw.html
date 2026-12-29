@@ -2098,7 +2098,10 @@
                 isDragging = false;
                 dragFixture = null;
                 dragLiveLabel = null;
-                activeGesture = hasTouchInput ? 'tap' : 'pan';
+                // Тип самого указателя надёжнее feature-detection hasTouchInput в Telegram WebView:
+                // на iOS/Android касание всегда должно считаться тапом для добавления точки,
+                // иначе микродвижение пальца включает pan и следующая точка не ставится.
+                activeGesture = e.pointerType === 'mouse' ? 'pan' : 'tap';
                 activeDragPointerId = null;
                 if (hasTouchInput) {
                     // На телефоне одиночное касание всегда считается тапом для размещения.
