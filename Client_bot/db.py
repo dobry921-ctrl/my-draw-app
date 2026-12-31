@@ -12,6 +12,9 @@ SCHEMA_VERSION = 3
 
 
 def get_conn(timeout=5):
+    # SQLite не создаёт родительские каталоги автоматически.
+    db_parent = os.path.dirname(os.path.abspath(DB_PATH))
+    os.makedirs(db_parent, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, timeout=timeout, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     try:
@@ -298,30 +301,57 @@ def init_db():
     logger.info("DB initialized: %s (schema v%s)", DB_PATH, SCHEMA_VERSION)
 
 
+def _validate_sqlite_file(path: str) -> None:
+    """Проверяет, что файл является целой SQLite-БД."""
+    if not os.path.isfile(path) or os.path.getsize(path) == 0:
+        raise ValueError(f"Файл базы данных пуст или не существует: {path}")
+    check = sqlite3.connect(f"file:{os.path.abspath(path)}?mode=ro", uri=True)
+    try:
+        result = check.execute("PRAGMA integrity_check").fetchone()
+        if not result or result[0] != "ok":
+            raise ValueError(f"Повреждённая SQLite-БД: {result[0] if result else 'нет результата'}")
+    finally:
+        check.close()
+
+
 def backup_db(reason: str = "manual") -> str:
+    """Создаёт согласованную резервную копию, включая данные из WAL."""
     os.makedirs(BACKUP_DIR, exist_ok=True)
-    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     safe_reason = "".join(c if c.isalnum() or c in "-_" else "_" for c in reason)[:40]
     dest = os.path.join(BACKUP_DIR, f"client_bot_{ts}_{safe_reason}.db")
+    temp = dest + ".tmp"
+    source = target = None
     try:
-        conn = get_conn()
-        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-        conn.close()
-    except Exception as e:
-        logger.warning("wal_checkpoint before backup: %s", e)
-    shutil.copy2(DB_PATH, dest)
+        source = get_conn()
+        target = sqlite3.connect(temp)
+        source.backup(target)
+        target.close()
+        target = None
+        source.close()
+        source = None
+        _validate_sqlite_file(temp)
+        os.replace(temp, dest)
+    except Exception:
+        if target is not None:
+            target.close()
+        if source is not None:
+            source.close()
+        try:
+            if os.path.exists(temp):
+                os.remove(temp)
+        except OSError:
+            pass
+        raise
+
     logger.info("DB backup: %s (%s)", dest, reason)
     try:
-        files = sorted(
-            [f for f in os.listdir(BACKUP_DIR) if f.endswith(".db")],
-            reverse=True,
-        )
+        files = sorted([f for f in os.listdir(BACKUP_DIR) if f.endswith(".db")], reverse=True)
         for old in files[30:]:
             os.remove(os.path.join(BACKUP_DIR, old))
     except Exception as e:
         logger.warning("cleanup backups: %s", e)
     return dest
-
 
 def list_backups(limit: int = 15) -> list:
     if not os.path.isdir(BACKUP_DIR):
@@ -347,15 +377,45 @@ def list_backups(limit: int = 15) -> list:
 
 
 def restore_db_from_path(src_path: str) -> str:
+    """Проверяет резервную копию и атомарно заменяет файл рабочей БД."""
+    src_path = os.path.abspath(src_path)
     if not os.path.isfile(src_path):
         raise FileNotFoundError(src_path)
-    backup_db(reason="before_restore")
+    _validate_sqlite_file(src_path)
+
+    db_path = os.path.abspath(DB_PATH)
+    os.makedirs(os.path.dirname(db_path), exist_ok=True)
+    if os.path.exists(db_path) and os.path.samefile(src_path, db_path):
+        raise ValueError("Нельзя восстановить базу из того же файла")
+
+    if os.path.isfile(db_path):
+        backup_db(reason="before_restore")
+
+    temp = db_path + ".restore.tmp"
     try:
-        conn = get_conn()
-        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-        conn.close()
+        source = sqlite3.connect(f"file:{src_path}?mode=ro", uri=True)
+        target = sqlite3.connect(temp)
+        try:
+            source.backup(target)
+        finally:
+            target.close()
+            source.close()
+        _validate_sqlite_file(temp)
+        os.replace(temp, db_path)
     except Exception:
-        pass
-    shutil.copy2(src_path, DB_PATH)
+        try:
+            if os.path.exists(temp):
+                os.remove(temp)
+        except OSError:
+            pass
+        raise
+
+    for suffix in ("-wal", "-shm"):
+        sidecar = db_path + suffix
+        try:
+            if os.path.exists(sidecar):
+                os.remove(sidecar)
+        except OSError as exc:
+            logger.warning("Не удалось удалить SQLite sidecar %s: %s", sidecar, exc)
     logger.info("DB restored from %s", src_path)
-    return DB_PATH
+    return db_path
