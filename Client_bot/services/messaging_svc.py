@@ -2,9 +2,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
-
-from config import MSG_TEMPLATES
+from config import MSG_TEMPLATES, local_now
 from db import get_conn
 
 logger = logging.getLogger(__name__)
@@ -32,7 +30,7 @@ def get_template(key: str) -> str:
 
 
 def log_template_send(telegram_id: int, template_key: str, lead_id: int = None) -> int:
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    now = local_now().strftime("%Y-%m-%d %H:%M:%S")
     conn = get_conn()
     try:
         cur = conn.execute(
