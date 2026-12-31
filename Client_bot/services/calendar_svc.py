@@ -4,14 +4,14 @@ from __future__ import annotations
 import logging
 from datetime import date, datetime, timedelta
 
-from config import INSTALL_DAY_CAPACITY, INSTALL_SLOTS, INSTALL_SLOT_LABELS, LEAD_SCHEDULED
+from config import INSTALL_DAY_CAPACITY, INSTALL_SLOTS, INSTALL_SLOT_LABELS, LEAD_SCHEDULED, local_now, local_today
 from db import get_conn
 
 logger = logging.getLogger(__name__)
 
 
 def _now_str() -> str:
-    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return local_now().strftime("%Y-%m-%d %H:%M:%S")
 
 
 def normalize_slot(slot: str | None) -> str | None:
@@ -117,7 +117,7 @@ def get_available_slots(date_str: str) -> list[str]:
 
 
 def get_available_install_dates(days_ahead: int = 21, max_dates: int = 14) -> list[str]:
-    today = date.today()
+    today = local_today()
     result = []
     for i in range(0, days_ahead + 1):
         ds = (today + timedelta(days=i)).strftime("%Y-%m-%d")
