@@ -215,6 +215,9 @@ async def order_mark_done(update, context) -> int:
     o = get_lead(lead_id)
     if not o:
         await q.message.reply_text("Заказ не найден."); return MENU
+    if o.get("status") == LEAD_DONE:
+        await q.message.reply_text(f"Заказ #{lead_id} уже отмечен выполненным.")
+        return await order_card(update, context, lead_id=lead_id)
     mark_order_done(lead_id)
     log_action(update.effective_user, f"закрыл заказ #{lead_id} как выполненный",
                role="admin")
@@ -230,6 +233,13 @@ async def order_reopen(update, context) -> int:
     try: lead_id = int((q.data or "").replace("order_reopen_", ""))
     except (ValueError, TypeError): return MENU
     from helpers import update_lead
+    current = get_lead(lead_id)
+    if not current:
+        await q.message.reply_text("Заказ не найден.")
+        return MENU
+    if current.get("status") != LEAD_DONE:
+        await q.message.reply_text(f"Заказ #{lead_id} уже находится в работе.")
+        return await order_card(update, context, lead_id=lead_id)
     update_lead(lead_id, status=LEAD_SCHEDULED)
     log_action(update.effective_user, f"вернул заказ #{lead_id} в работу",
                role="admin")
