@@ -318,7 +318,7 @@ def _validate_application_db(path: str) -> None:
     """Проверяет наличие основных таблиц базы бота."""
     conn = sqlite3.connect("file:" + os.path.abspath(path) + "?mode=ro", uri=True)
     try:
-        rows = conn.execute("SELECT name FROM sqlite_master WHERE type = char(116,97,98,108,101)").fetchall()
+        rows = conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
         tables = {row[0] for row in rows}
         required = {"clients", "leads", "client_projects"}
         missing = sorted(required - tables)
