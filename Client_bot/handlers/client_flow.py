@@ -23,6 +23,34 @@ from drawing import generate_preview_from_payload
 
 logger = logging.getLogger(__name__)
 
+MAX_WEBAPP_DATA_BYTES = 1_000_000
+MAX_WEBAPP_DECOMPRESSED_BYTES = 4_000_000
+
+
+def _decode_compressed_webapp_payload(encoded: str) -> dict:
+    """Декодирует сжатый WebApp payload с ограничением размера распаковки."""
+    if not isinstance(encoded, str) or len(encoded) > MAX_WEBAPP_DATA_BYTES:
+        raise ValueError("Некорректный или слишком большой сжатый payload")
+    padded = encoded + "=" * (-len(encoded) % 4)
+    compressed = base64.urlsafe_b64decode(padded)
+    last_error = None
+    for window_bits in (zlib.MAX_WBITS, -zlib.MAX_WBITS):
+        try:
+            decoder = zlib.decompressobj(window_bits)
+            decoded = decoder.decompress(compressed, MAX_WEBAPP_DECOMPRESSED_BYTES + 1)
+            if len(decoded) > MAX_WEBAPP_DECOMPRESSED_BYTES or decoder.unconsumed_tail:
+                raise ValueError("Распакованный проект превышает допустимый размер")
+            decoded += decoder.flush()
+            if len(decoded) > MAX_WEBAPP_DECOMPRESSED_BYTES or not decoder.eof:
+                raise ValueError("Некорректный или слишком большой сжатый payload")
+            payload = json.loads(decoded.decode("utf-8"))
+            if not isinstance(payload, dict):
+                raise ValueError("Корень проекта должен быть JSON-объектом")
+            return payload
+        except zlib.error as exc:
+            last_error = exc
+    raise ValueError("Не удалось распаковать проект") from last_error
+
 
 def _admin_back_row():
     return [InlineKeyboardButton("🛡 Вернуться в админку", callback_data="adm_panel")]
@@ -770,21 +798,25 @@ async def web_app_data(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
     if not update.effective_message or not update.effective_message.web_app_data:
         return MENU
     raw = update.effective_message.web_app_data.data
-    logger.info("web_app_data: %s байт", len(raw or ""))
-    try: payload = json.loads(raw)
-    except json.JSONDecodeError:
-        logger.error("web_app_data: не JSON"); return MENU
+    if not isinstance(raw, str) or len(raw) > MAX_WEBAPP_DATA_BYTES:
+        logger.warning("web_app_data: payload too large or invalid")
+        return MENU
+    logger.info("web_app_data: %s байт", len(raw))
+    try:
+        payload = json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        logger.error("web_app_data: не JSON")
+        return MENU
+    if not isinstance(payload, dict):
+        logger.warning("web_app_data: корень payload не объект")
+        return MENU
 
     if payload.get("type") == "drawing_set_z" and payload.get("z"):
         try:
-            z = payload["z"]
-            pad = "=" * (-len(z) % 4)
-            raw_bytes = base64.urlsafe_b64decode(z + pad)
-            try: decoded = zlib.decompress(raw_bytes)
-            except zlib.error: decoded = zlib.decompress(raw_bytes, -zlib.MAX_WBITS)
-            payload = json.loads(decoded.decode("utf-8"))
+            payload = _decode_compressed_webapp_payload(payload["z"])
         except Exception as e:
-            logger.exception("web_app_data: decompress: %s", e); return MENU
+            logger.warning("web_app_data: compressed payload rejected: %s", e)
+            return MENU
 
     if payload.get("type") != "drawing_set":
         logger.info("web_app_data: тип %s — игнорируем", payload.get("type")); return MENU
