@@ -18,7 +18,14 @@ ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "").lstrip("@")
 BOT_USERNAME = os.environ.get("BOT_USERNAME", "")
 WEBAPP_URL = os.environ.get("WEBAPP_URL", "")
 
-DB_PATH = os.environ.get("DB_PATH", "client_bot.db")
+# Приоритет: явный DB_PATH из .env. Для старых установок сохраняем
+# существующую client_bot.db, чтобы обновление не запускало пустую базу.
+if os.environ.get("DB_PATH"):
+    DB_PATH = os.environ["DB_PATH"]
+elif os.path.isfile("client_bot.db") and not os.path.isfile(os.path.join("data", "client_bot.db")):
+    DB_PATH = "client_bot.db"
+else:
+    DB_PATH = os.path.join("data", "client_bot.db")
 LOG_FILE = os.environ.get("LOG_FILE", "logs/bot.log")
 BACKUP_DIR = os.environ.get("BACKUP_DIR", "backups")
 
