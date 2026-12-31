@@ -1,0 +1,5 @@
+python-telegram-bot>=20.8,<23
+python-dotenv>=1.0,<2
+matplotlib>=3.7,<4
+openpyxl>=3.1,<4
+reportlab>=4.0,<5
