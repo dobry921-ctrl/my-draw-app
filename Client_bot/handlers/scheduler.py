@@ -294,7 +294,8 @@ async def hot_clients_notify(context):
             release_template_send(claim_id)
             return
         confirm_template_send(claim_id)
-        for r in rows:
+        # Отмечаем только тех, кто действительно попал в отправленный список.
+        for r in rows[:15]:
             try:
                 mark_hot_notified(r["telegram_id"])
             except Exception:
