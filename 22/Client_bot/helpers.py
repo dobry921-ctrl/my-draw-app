@@ -368,16 +368,17 @@ def add_client_project(tg_id: int, project_json: str, name: str = None,
     try: payload = json.loads(project_json)
     except Exception: payload = {}
     rooms, fixtures = _analyze_payload_for_meta(payload)
-    if not name:
-        conn = get_conn()
-        row = conn.execute("SELECT COUNT(*) FROM client_projects WHERE telegram_id = ?",
-                           (int(tg_id),)).fetchone()
-        conn.close()
-        n = (row[0] if row else 0) + 1
-        name = f"Проект {n}"
     now = now_str()
     conn = get_conn()
     try:
+        # Serialize project numbering, insertion and legacy metadata updates.
+        conn.execute("BEGIN IMMEDIATE")
+        if not name:
+            row = conn.execute(
+                "SELECT COUNT(*) FROM client_projects WHERE telegram_id = ?",
+                (int(tg_id),),
+            ).fetchone()
+            name = f"Проект {(row[0] if row else 0) + 1}"
         ver = 1
         if parent_id:
             prow = conn.execute(
@@ -394,10 +395,22 @@ def add_client_project(tg_id: int, project_json: str, name: str = None,
             VALUES (?,?,?,?,?,?,?,?,?)""",
             (int(tg_id), name, project_json, rooms, fixtures, now, now,
              parent_id, ver))
-        pid = cur.lastrowid; conn.commit()
-    finally: conn.close()
-    update_client(tg_id, project_json=project_json, project_updated_at=now,
-                  project_count=int((get_client(tg_id) or {}).get("project_count") or 0) + 1)
+        pid = int(cur.lastrowid)
+        count = conn.execute(
+            "SELECT COUNT(*) FROM client_projects WHERE telegram_id = ?",
+            (int(tg_id),),
+        ).fetchone()[0]
+        conn.execute(
+            "UPDATE clients SET project_json = ?, project_updated_at = ?, "
+            "project_count = ? WHERE telegram_id = ?",
+            (project_json, now, int(count), int(tg_id)),
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
     log_event(tg_id, "project_saved", {"pid": pid, "rooms": rooms, "fixtures": fixtures})
     return pid
 
@@ -1624,22 +1637,41 @@ def update_client_project_json(pid: int, tg_id: int, project_json: str) -> bool:
     except Exception:
         payload = {}
     rooms, fixtures = _analyze_payload_for_meta(payload)
+    now = now_str()
     conn = get_conn()
     try:
+        conn.execute("BEGIN IMMEDIATE")
         cur = conn.execute(
             """UPDATE client_projects
                SET project_json=?, rooms_count=?, fixtures_count=?,
                    updated_at=?, version = COALESCE(version,1) + 1
                WHERE id=? AND telegram_id=?""",
-            (project_json, rooms, fixtures, now_str(), int(pid), int(tg_id)),
+            (project_json, rooms, fixtures, now, int(pid), int(tg_id)),
         )
-        conn.commit()
         ok = cur.rowcount > 0
+        if ok:
+            latest = conn.execute(
+                "SELECT project_json FROM client_projects WHERE telegram_id = ? "
+                "ORDER BY id DESC LIMIT 1",
+                (int(tg_id),),
+            ).fetchone()
+            count = conn.execute(
+                "SELECT COUNT(*) FROM client_projects WHERE telegram_id = ?",
+                (int(tg_id),),
+            ).fetchone()[0]
+            conn.execute(
+                "UPDATE clients SET project_json = ?, project_updated_at = ?, "
+                "last_project_saved_at = ?, project_count = ? WHERE telegram_id = ?",
+                (latest["project_json"] if latest else None, now, now,
+                 int(count), int(tg_id)),
+            )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
     if ok:
-        update_client(tg_id, project_json=project_json, project_updated_at=now_str(),
-                      last_project_saved_at=now_str())
         log_event(tg_id, "project_updated", {"pid": pid, "rooms": rooms})
     return ok
 
