@@ -379,6 +379,20 @@ class TestDatabaseBackup(unittest.TestCase):
             finally:
                 db.DB_PATH, db.BACKUP_DIR = old_db_path, old_backup_dir
 
+    def test_restore_rejects_unrelated_sqlite_schema(self):
+        import sqlite3
+        import db
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "unrelated.db")
+            conn = sqlite3.connect(path)
+            conn.execute("CREATE TABLE clients (id INTEGER)")
+            conn.execute("CREATE TABLE leads (id INTEGER)")
+            conn.execute("CREATE TABLE client_projects (id INTEGER)")
+            conn.commit()
+            conn.close()
+            with self.assertRaises(ValueError):
+                db._validate_application_db(path)
+
     def test_backup_and_restore(self):
         import db
         old_db_path, old_backup_dir = db.DB_PATH, db.BACKUP_DIR
@@ -387,9 +401,9 @@ class TestDatabaseBackup(unittest.TestCase):
                 db.DB_PATH = os.path.join(tmp, "data", "bot.db")
                 db.BACKUP_DIR = os.path.join(tmp, "backups")
                 conn = db.get_conn()
-                conn.execute("CREATE TABLE clients (telegram_id INTEGER PRIMARY KEY)")
-                conn.execute("CREATE TABLE leads (id INTEGER PRIMARY KEY)")
-                conn.execute("CREATE TABLE client_projects (id INTEGER PRIMARY KEY)")
+                conn.execute("CREATE TABLE clients (telegram_id INTEGER PRIMARY KEY, status TEXT, first_seen_at TEXT NOT NULL)")
+                conn.execute("CREATE TABLE leads (id INTEGER PRIMARY KEY, telegram_id INTEGER NOT NULL, status TEXT, created_at TEXT NOT NULL)")
+                conn.execute("CREATE TABLE client_projects (id INTEGER PRIMARY KEY, telegram_id INTEGER NOT NULL, project_json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)")
                 conn.execute("CREATE TABLE sample (value TEXT)")
                 conn.execute("INSERT INTO sample(value) VALUES ('before')")
                 conn.commit()
