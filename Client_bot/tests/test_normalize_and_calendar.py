@@ -127,6 +127,26 @@ class TestCalendar(unittest.TestCase):
         clear_calendar_date(ds)
         self.assertTrue(is_date_available_for_install(ds))
 
+    def test_order_status_transition_is_idempotent(self):
+        from db import get_conn
+        from helpers import transition_lead_status
+        conn = get_conn()
+        cur = conn.execute(
+            "INSERT INTO leads (telegram_id, status, created_at) VALUES (?, ?, ?)",
+            (880098, "scheduled", "2026-12-31 12:00:00"),
+        )
+        lead_id = cur.lastrowid
+        conn.commit()
+        conn.close()
+        try:
+            self.assertTrue(transition_lead_status(lead_id, "scheduled", "done"))
+            self.assertFalse(transition_lead_status(lead_id, "scheduled", "done"))
+        finally:
+            conn = get_conn()
+            conn.execute("DELETE FROM leads WHERE id = ?", (lead_id,))
+            conn.commit()
+            conn.close()
+
     def test_install_slot_cannot_be_double_booked(self):
         from db import get_conn
         from services.calendar_svc import reserve_install_slot
