@@ -132,8 +132,9 @@ def reserve_install_slot(lead_id: int, telegram_id: int, date_str: str, slot: st
         capacity = int(capacity_row["capacity"]) if capacity_row and capacity_row["capacity"] is not None else int(INSTALL_DAY_CAPACITY)
 
         used = conn.execute(
-            "SELECT COUNT(*) AS c FROM leads WHERE status = ? AND install_date = ?",
-            (LEAD_SCHEDULED, normalized_date),
+            """SELECT COUNT(*) AS c FROM leads
+               WHERE status = ? AND install_date = ? AND id <> ?""",
+            (LEAD_SCHEDULED, normalized_date, int(lead_id)),
         ).fetchone()["c"]
         if int(used or 0) >= capacity:
             conn.rollback()
@@ -146,9 +147,9 @@ def reserve_install_slot(lead_id: int, telegram_id: int, date_str: str, slot: st
         placeholders = ",".join("?" for _ in aliases)
         slot_used = conn.execute(
             f"""SELECT COUNT(*) AS c FROM leads
-                WHERE status = ? AND install_date = ?
+                WHERE status = ? AND install_date = ? AND id <> ?
                   AND install_slot IN ({placeholders})""",
-            [LEAD_SCHEDULED, normalized_date, *aliases],
+            [LEAD_SCHEDULED, normalized_date, int(lead_id), *aliases],
         ).fetchone()["c"]
         if int(slot_used or 0) > 0:
             conn.rollback()
