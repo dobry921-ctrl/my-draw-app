@@ -182,7 +182,8 @@ async def cb_report_month(update, context):
 async def cb_clients_list(update, context, page=0):
     if not _is_admin(update):
         await _deny(update); return MENU
-    await update.callback_query.answer()
+    if update.callback_query:
+        await update.callback_query.answer()
     per_page = 20
     offset = page * per_page
     conn = get_conn()
@@ -222,7 +223,8 @@ async def cb_clients_list(update, context, page=0):
 async def cb_leads_list(update, context):
     if not _is_admin(update):
         await _deny(update); return MENU
-    await update.callback_query.answer()
+    if update.callback_query:
+        await update.callback_query.answer()
     log_action(update.effective_user, "открыл список заявок", role="admin")
     conn = get_conn()
     try:
