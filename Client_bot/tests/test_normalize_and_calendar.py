@@ -258,6 +258,27 @@ class TestCalendar(unittest.TestCase):
             conn.close()
 
 
+class TestProjectOwnership(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from db import init_db
+        init_db()
+
+    def test_project_cannot_inherit_another_clients_parent(self):
+        from helpers import add_client_project
+        from db import get_conn
+        payload = '{"ceilings":[{"pts":[[0,0],[2,0],[2,2],[0,2]]}]}'
+        parent = add_client_project(880081, payload, name="Owner project")
+        try:
+            with self.assertRaises(ValueError):
+                add_client_project(880082, payload, name="Foreign child", parent_id=parent)
+        finally:
+            conn = get_conn()
+            conn.execute("DELETE FROM client_projects WHERE telegram_id IN (?, ?)", (880081, 880082))
+            conn.commit()
+            conn.close()
+
+
 class TestCalcLeadDeduplication(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
