@@ -16,7 +16,7 @@ from config import (
     BRAND_NAME, BRAND_PHONE, BRAND_PHONE_RAW, BRAND_SLOGAN,
     LEAD_NEW, LEAD_CONTACTED, LEAD_CALLBACK, LEAD_POSTPONED, LEAD_KP_SENT,
     LEAD_ACCEPTED, LEAD_PREPAY, LEAD_SCHEDULED, LEAD_DONE, LEAD_REJECTED,
-    LEAD_STATUS_LABELS, INSTALL_DAY_CAPACITY, RATE_SAVE_PROJECT_SEC,
+    LEAD_STATUS_LABELS, INSTALL_DAY_CAPACITY, RATE_SAVE_PROJECT_SEC, local_now,
 )
 from db import get_conn
 
@@ -28,7 +28,7 @@ MENU_BTN = "🏠 Меню"
 # ======================== УТИЛИТЫ ========================
 
 def now_str() -> str:
-    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return local_now().strftime("%Y-%m-%d %H:%M:%S")
 
 
 def safe_float(v, default=0.0):
