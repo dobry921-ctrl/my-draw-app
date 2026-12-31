@@ -433,12 +433,39 @@ def rename_client_project(pid: int, tg_id: int, new_name: str) -> bool:
 
 
 def delete_client_project(pid: int, tg_id: int) -> bool:
+    """Удаляет только проект владельца и синхронизирует legacy-поля клиента."""
     conn = get_conn()
     try:
-        cur = conn.execute("DELETE FROM client_projects WHERE id = ? AND telegram_id = ?",
-                           (int(pid), int(tg_id)))
-        conn.commit(); return cur.rowcount > 0
-    finally: conn.close()
+        conn.execute("BEGIN IMMEDIATE")
+        cur = conn.execute(
+            "DELETE FROM client_projects WHERE id = ? AND telegram_id = ?",
+            (int(pid), int(tg_id)),
+        )
+        if cur.rowcount != 1:
+            conn.rollback()
+            return False
+        remaining = conn.execute(
+            "SELECT project_json FROM client_projects WHERE telegram_id = ? "
+            "ORDER BY id DESC LIMIT 1",
+            (int(tg_id),),
+        ).fetchone()
+        count = conn.execute(
+            "SELECT COUNT(*) FROM client_projects WHERE telegram_id = ?",
+            (int(tg_id),),
+        ).fetchone()[0]
+        conn.execute(
+            "UPDATE clients SET project_json = ?, project_count = ?, "
+            "project_updated_at = ? WHERE telegram_id = ?",
+            (remaining["project_json"] if remaining else None, int(count),
+             now_str() if remaining else None, int(tg_id)),
+        )
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def count_client_projects(tg_id: int) -> int:
