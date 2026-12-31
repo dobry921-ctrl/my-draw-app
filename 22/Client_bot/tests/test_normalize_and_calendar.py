@@ -56,6 +56,29 @@ class TestNormalize(unittest.TestCase):
         self.assertTrue(track["custom_editor_flag"])
         self.assertEqual(ceiling["room_custom_property"], "keep-me")
 
+    def test_track_modules_survive_editor_restore_conversion(self):
+        from helpers import _compact_ceiling_to_edit
+        ceiling = {
+            "pts": [[0, 0], [4, 0], [4, 3], [0, 3]],
+            "fx": [{
+                "t": "tr",
+                "pts": [[0.5, 0.5], [3.5, 0.5]],
+                "track_modules": [
+                    {"id": 1, "type": "linear", "position": 0.35, "aim": 0},
+                    {"id": 2, "type": "spot", "position": 0.7, "aim": 0},
+                ],
+                "track_modules_manual_v2": True,
+                "track_module_type": "linear",
+            }],
+        }
+        restored = _compact_ceiling_to_edit(ceiling)
+        track = restored["fixtures"][0]
+        self.assertEqual(track["type"], "track")
+        self.assertEqual(len(track["track_modules"]), 2)
+        self.assertEqual(track["track_modules"][0]["type"], "linear")
+        self.assertTrue(track["track_modules_manual_v2"])
+        self.assertEqual(track["track_module_type"], "linear")
+
     def test_preview_contains_all_rooms_and_track(self):
         from drawing import generate_preview_from_payload
         from io import BytesIO
