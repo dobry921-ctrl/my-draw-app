@@ -320,15 +320,31 @@ def _validate_sqlite_file(path: str) -> None:
 
 
 def _validate_application_db(path: str) -> None:
-    """Проверяет наличие основных таблиц базы бота."""
-    conn = sqlite3.connect(_sqlite_readonly_uri(path), uri=True)
+    """Проверяет таблицы и обязательные поля базы именно этого бота."""
+    conn = sqlite3.connect("file:" + os.path.abspath(path) + "?mode=ro", uri=True)
     try:
-        rows = conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
-        tables = {row[0] for row in rows}
-        required = {"clients", "leads", "client_projects"}
-        missing = sorted(required - tables)
-        if missing:
-            raise ValueError("Файл SQLite не похож на базу бота: отсутствуют таблицы " + ", ".join(missing))
+        tables = {
+            row[0] for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            ).fetchall()
+        }
+        required = {
+            "clients": {"telegram_id", "status", "first_seen_at"},
+            "leads": {"id", "telegram_id", "status", "created_at"},
+            "client_projects": {"id", "telegram_id", "project_json", "created_at", "updated_at"},
+        }
+        for table, required_columns in required.items():
+            if table not in tables:
+                raise ValueError(f"В базе отсутствует обязательная таблица: {table}")
+            actual_columns = {
+                row[1] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()
+            }
+            missing = sorted(required_columns - actual_columns)
+            if missing:
+                raise ValueError(
+                    f"В таблице {table} отсутствуют обязательные поля: "
+                    + ", ".join(missing)
+                )
     finally:
         conn.close()
 
