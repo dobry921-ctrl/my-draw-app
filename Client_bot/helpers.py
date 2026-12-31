@@ -1,5 +1,6 @@
 import base64
 import json
+import math
 import logging
 import zlib
 from datetime import datetime, timedelta
@@ -1579,9 +1580,27 @@ def set_lead_status(lead_id: int, status: str, **extra) -> bool:
 
 
 def mark_prepay(lead_id: int, amount: float) -> bool:
+    """Фиксирует положительную предоплату, не превышающую сумму заказа."""
+    try:
+        amount = float(amount)
+    except (TypeError, ValueError):
+        return False
+    if not math.isfinite(amount) or amount <= 0:
+        return False
+    lead = get_lead(int(lead_id))
+    if not lead:
+        return False
+    total = safe_float(lead.get("final_total"), 0)
+    if total <= 0 and lead.get("project_json"):
+        try:
+            total = safe_float(calculate_project_cost(lead["project_json"], mode="sale").get("total"), 0)
+        except Exception:
+            total = 0
+    if total > 0 and amount > total:
+        return False
     return set_lead_status(
         lead_id, LEAD_PREPAY,
-        prepay_amount=float(amount),
+        prepay_amount=amount,
         prepay_at=now_str(),
     )
 
