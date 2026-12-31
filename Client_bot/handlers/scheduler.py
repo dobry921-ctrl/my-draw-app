@@ -356,8 +356,10 @@ async def stale_leads_reminder(context):
     reminded_at = now_str()
     for row, claim_id in claimed:
         try:
-            confirm_template_send(claim_id)
-            update_lead(row["id"], last_reminded_at=reminded_at)
+            if update_lead(row["id"], last_reminded_at=reminded_at):
+                confirm_template_send(claim_id)
+            else:
+                release_template_send(claim_id)
         except Exception:
             logger.exception("stale lead reminder confirmation %s", row["id"])
 
