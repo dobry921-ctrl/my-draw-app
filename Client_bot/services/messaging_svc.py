@@ -96,6 +96,24 @@ def release_template_send(log_id: int) -> None:
     finally:
         conn.close()
 
+def hold_template_send(log_id: int) -> None:
+    """Оставляет неоднозначную отправку заблокированной до ручной проверки.
+
+    NetworkError/timeout не доказывает, что Telegram не доставил сообщение:
+    сервер мог принять его, а ответ потерялся по дороге.
+    """
+    conn = get_conn()
+    try:
+        conn.execute(
+            "UPDATE message_log SET send_status = 'uncertain' "
+            "WHERE id = ? AND send_status = 'pending'",
+            (int(log_id),),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def log_template_send(telegram_id: int, template_key: str, lead_id: int = None) -> int:
     now = local_now().strftime("%Y-%m-%d %H:%M:%S")
     conn = get_conn()
