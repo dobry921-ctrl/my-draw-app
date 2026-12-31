@@ -11,7 +11,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.utils import simpleSplit
 
-from config import BRAND_NAME, BRAND_PHONE, BRAND_SLOGAN
+from config import BRAND_NAME, BRAND_PHONE, BRAND_SLOGAN, local_now
 
 logger = logging.getLogger(__name__)
 
@@ -107,7 +107,7 @@ def generate_kp_pdf(lead: dict, calc: dict) -> BytesIO:
         c.setFillColor(CHAMPAGNE_LT)
         c.setFont(font_reg, 8)
         c.drawRightString(page_w - 14 * mm, page_h - 13 * mm,
-                          datetime.now().strftime("%d.%m.%Y"))
+                          local_now().strftime("%d.%m.%Y"))
         c.setFillColor(Color(0.95, 0.95, 0.98))
         c.setFont(font_bold, 9)
         c.drawRightString(page_w - 14 * mm, page_h - 20 * mm, BRAND_PHONE)
