@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-from config import TIMEZONE, FOLLOWUP_MAX, HOT_CLIENT_MIN_PROJECTS, ADMIN_CHAT_ID, local_now, local_today
+from config import TIMEZONE, FOLLOWUP_MAX, HOT_CLIENT_MIN_PROJECTS, ADMIN_CHAT_ID, HOT_CLIENT_NOTIFY_HOUR, LEAD_REMINDER_HOUR, local_now, local_today
 from db import get_conn, backup_db
 from helpers import (
     update_client, log_event, notify_admin, md_escape, now_str,
@@ -13,6 +13,10 @@ from helpers import (
 
 logger = logging.getLogger(__name__)
 
+
+def _after_local_time(hour: int, minute: int = 0) -> bool:
+    now = local_now()
+    return (now.hour, now.minute) >= (int(hour), int(minute))
 
 async def daily_report(context):
     bot = context.bot
@@ -131,6 +135,8 @@ def _followup_text(count: int) -> str:
 
 
 async def followup_clients(context):
+    if not _after_local_time(11):
+        return
     now = local_now()
     now_s = now.strftime("%Y-%m-%d %H:%M:%S")
     one_day_ago = (now - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
@@ -185,6 +191,8 @@ async def followup_clients(context):
 
 
 async def trial_expiring_reminder(context):
+    if not _after_local_time(18):
+        return
     tomorrow = (local_now() + timedelta(days=1)).strftime("%Y-%m-%d")
     conn = get_conn()
     try:
@@ -263,6 +271,8 @@ async def daily_backup(context):
 
 async def hot_clients_notify(context):
     """Админу: ежедневный список клиентов с несколькими проектами без заявки."""
+    if not _after_local_time(HOT_CLIENT_NOTIFY_HOUR):
+        return
     from services.messaging_svc import claim_template_send, confirm_template_send, release_template_send
     day_key = local_today().strftime("%Y%m%d")
     claim_id = claim_template_send(ADMIN_CHAT_ID, f"hot_clients_{day_key}")
@@ -311,6 +321,8 @@ async def hot_clients_notify(context):
 async def stale_leads_reminder(context):
     """Админу: заявки без движения N часов; напоминания резервируются по каждой заявке."""
     from config import LEAD_STALE_HOURS, LEAD_STATUS_LABELS, ADMIN_CHAT_ID
+    if not _after_local_time(LEAD_REMINDER_HOUR):
+        return
     from services.analytics_svc import stale_leads
     from helpers import update_lead, md_escape, now_str
     from services.messaging_svc import claim_template_send, confirm_template_send, release_template_send
@@ -366,6 +378,8 @@ async def stale_leads_reminder(context):
 
 async def before_install_reminders(context):
     """Клиентам: завтра монтаж."""
+    if not _after_local_time(18, 30):
+        return
     from datetime import date, timedelta
     from config import LEAD_SCHEDULED, INSTALL_SLOT_LABELS
     from services.messaging_svc import get_template, claim_template_send, confirm_template_send, release_template_send
