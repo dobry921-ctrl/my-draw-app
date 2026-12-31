@@ -157,12 +157,13 @@ async def followup_clients(context):
         [InlineKeyboardButton("🔕 Не напоминать", callback_data="client_snooze")],
     ])
 
-    from services.messaging_svc import claim_template_send, release_template_send
+    from services.messaging_svc import claim_template_send, confirm_template_send, release_template_send
 
     for r in rows:
         uid = int(r["telegram_id"])
         count = int(r["followup_count"] or 0)
         claim_id = None
+        sent_to_telegram = False
         try:
             # One claim per follow-up step. BEGIN IMMEDIATE in the claim helper
             # prevents overlapping scheduler runs from sending the same step twice.
@@ -170,10 +171,12 @@ async def followup_clients(context):
             if claim_id is None:
                 continue
             await context.bot.send_message(uid, _followup_text(count), reply_markup=kb)
+            sent_to_telegram = True
+            confirm_template_send(claim_id)
             log_event(uid, "followup_sent", {"count": count})
             update_client(uid, followup_count=count + 1, followup_last_at=now_s)
         except Exception as e:
-            if claim_id is not None:
+            if claim_id is not None and not sent_to_telegram:
                 try:
                     release_template_send(claim_id)
                 except Exception:
@@ -203,6 +206,7 @@ async def trial_expiring_reminder(context):
     for r in rows:
         uid = int(r["telegram_id"])
         claim_id = None
+        sent_to_telegram = False
         try:
             claim_id = claim_template_send(uid, reminder_key)
             if claim_id is None:
@@ -214,8 +218,10 @@ async def trial_expiring_reminder(context):
                 "или сразу вызовите мастера на замер.",
                 reply_markup=kb,
             )
+            sent_to_telegram = True
+            confirm_template_send(claim_id)
         except Exception as e:
-            if claim_id is not None:
+            if claim_id is not None and not sent_to_telegram:
                 try:
                     release_template_send(claim_id)
                 except Exception:
@@ -336,6 +342,7 @@ async def before_install_reminders(context):
         tg_id = int(r["telegram_id"])
         reminder_key = f"before_install_{tomorrow}"
         claim_id = None
+        sent_to_telegram = False
         try:
             claim_id = claim_template_send(tg_id, reminder_key, lead_id=r["id"])
             if claim_id is None:
@@ -343,8 +350,10 @@ async def before_install_reminders(context):
             slot = INSTALL_SLOT_LABELS.get(r["install_slot"] or "", "")
             extra = f"\n📅 Завтра, {slot}\n🏠 {r['address'] or ''}"
             await context.bot.send_message(tg_id, text + extra)
+            sent_to_telegram = True
+            confirm_template_send(claim_id)
         except Exception as e:
-            if claim_id is not None:
+            if claim_id is not None and not sent_to_telegram:
                 try:
                     release_template_send(claim_id)
                 except Exception:
