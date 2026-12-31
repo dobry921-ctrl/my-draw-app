@@ -1,0 +1,74 @@
+"""Базовые тесты нормализации проекта и календаря слотов."""
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import unittest
+
+os.environ.setdefault("BOT_TOKEN", "0:TEST")
+os.environ.setdefault("ADMIN_CHAT_ID", "1")
+os.environ.setdefault("INSTALL_DAY_CAPACITY", "2")
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+_fd, _db_path = tempfile.mkstemp(suffix=".db")
+os.close(_fd)
+os.environ["DB_PATH"] = _db_path
+
+
+class TestNormalize(unittest.TestCase):
+    def test_normalize_ceiling(self):
+        from project_normalize import normalize_project_payload, validate_project
+        raw = {"type": "drawing_set", "ceilings": [{"points": [[0, 0], [4, 0], [4, 3], [0, 3]],
+            "sides_cm": [400, 300, 400, 300], "material": "Мат", "color": "Белый",
+            "profiles": ["Стандартный"] * 4, "fixtures": [{"type": "spot", "x": 1.0, "y": 1.5},
+            {"t": "c", "x": 2.0, "y": 1.5}]}]}
+        norm = normalize_project_payload(raw)
+        self.assertEqual(norm["type"], "drawing_set")
+        self.assertEqual(len(norm["ceilings"]), 1)
+        c = norm["ceilings"][0]
+        self.assertEqual(len(c["pts"]), 4)
+        self.assertEqual(c["m"], "Мат")
+        self.assertEqual(len(c["fx"]), 2)
+        self.assertEqual(c["fx"][0]["type"], "spot")
+        self.assertEqual(c["fx"][1]["type"], "chandelier")
+        self.assertEqual(validate_project(norm), [])
+
+
+class TestCalendar(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from db import init_db
+        init_db()
+
+    def test_weekend_blocked(self):
+        from services.calendar_svc import is_date_available_for_install
+        self.assertFalse(is_date_available_for_install("2026-12-05"))
+        self.assertTrue(is_date_available_for_install("2026-12-07"))
+
+    def test_slots_and_busy(self):
+        from services.calendar_svc import get_available_slots, set_calendar_busy, clear_calendar_date, is_date_available_for_install, normalize_slot
+        self.assertEqual(normalize_slot("morning"), "09:00")
+        self.assertEqual(normalize_slot("day"), "14:00")
+        self.assertEqual(normalize_slot("09:00"), "09:00")
+        ds = "2026-12-08"
+        self.assertEqual(get_available_slots(ds), ["09:00", "14:00"])
+        set_calendar_busy(ds, is_busy=True)
+        self.assertFalse(is_date_available_for_install(ds))
+        self.assertEqual(get_available_slots(ds), [])
+        clear_calendar_date(ds)
+        self.assertTrue(is_date_available_for_install(ds))
+
+
+class TestMessaging(unittest.TestCase):
+    def test_templates(self):
+        from services.messaging_svc import get_template, list_template_keys, template_label
+        keys = list_template_keys()
+        self.assertIn("before_install", keys)
+        self.assertTrue(len(get_template("before_install")) > 10)
+        self.assertIn("монтаж", template_label("before_install").lower() or "монтаж")
+
+
+if __name__ == "__main__":
+    unittest.main()
