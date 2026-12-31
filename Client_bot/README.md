@@ -1,47 +1,41 @@
 # APEX Telegram Bot
 
-## Security
+## Требования
 
-- Keep the repository private while reviewing its contents.
-- Never commit `.env`, Telegram bot tokens, SQLite databases, backups, logs, customer exports, or generated PDFs/XLSX files.
-- If a real bot token or customer database was ever committed to a public repository, rotate the token with BotFather and treat the exposed database as compromised. Removing a file in a later commit does not erase it from Git history.
-- The root `.gitignore` excludes common local secrets and runtime data. Verify the GitHub commit history separately.
+- Windows 10/11.
+- Python 3.11 или новее.
+- Доступ к Telegram API.
 
-## Local setup
+## Первый запуск на Windows
 
-1. Use Python 3.11 or newer.
-2. Open a terminal in this directory.
-3. Create and activate a virtual environment.
-4. Install dependencies:
+1. Скачайте репозиторий или папку `Client_bot`.
+2. Скопируйте `.env.example` в `.env`.
+3. Заполните в `.env` как минимум `BOT_TOKEN` и `ADMIN_CHAT_ID`.
+4. Проверьте `WEBAPP_URL`: он должен вести на опубликованный редактор чертежей.
+5. Запустите `start.bat`. Скрипт создаст виртуальное окружение, установит зависимости и запустит бота.
 
-   ```bash
-   python -m pip install -r requirements.txt
-   ```
+Для ручного запуска: создайте venv, выполните `python -m pip install -r requirements.txt`, затем `python main.py`.
 
-5. Copy `.env.example` to `.env`.
-6. Set `BOT_TOKEN` and `ADMIN_CHAT_ID` in `.env`. Do not share that file.
-7. Create the runtime directories if they do not exist:
+## Данные и резервные копии
 
-   ```bash
-   mkdir -p data backups logs
-   ```
+- Новая установка использует `data/client_bot.db`.
+- Если рядом уже лежит старая `client_bot.db` и новой БД ещё нет, бот продолжит использовать старый файл. Это сделано, чтобы обновление не создало пустую базу вместо существующей.
+- Явное значение `DB_PATH` в `.env` имеет приоритет.
+- Резервные копии сохраняются в `BACKUP_DIR` (по умолчанию `backups`).
+- Логи сохраняются в `LOG_FILE` (по умолчанию `logs/bot.log`).
 
-8. Start the bot:
+Не удаляйте старую базу, пока не убедитесь, что новая установка корректно открывает клиентов, проекты и заявки. Перед переносом сделайте отдельную копию БД. Восстановление проверяет целостность SQLite-файла и сохраняет резервную копию текущей базы перед заменой.
 
-   ```bash
-   python main.py
-   ```
+## Безопасность
 
-## Current repository audit notes
+Не публикуйте `.env`, токен Telegram, рабочую SQLite-БД, резервные копии, логи и выгрузки клиентов. Файлы базы данных и секретов должны оставаться вне Git. Если реальный токен когда-либо попадал в публичную историю репозитория, его нужно заменить через BotFather. Удаление файла новым коммитом не удаляет его из старой истории.
 
-The current Git tree does not contain the `services/` package, while the code imports:
+## Проверки
 
-- `services.calendar_svc` from `handlers/lead_flow.py`
-- `services.analytics_svc` from `handlers/admin_extra.py`
-- `services.messaging_svc` from `handlers/admin_extra.py`
+В папке `tests` находятся базовые unit-тесты нормализации проекта, календаря и шаблонов сообщений. Их можно запустить командой:
 
-These modules must be restored from the working bot before the application can be considered complete or startup-tested. Do not replace them with empty stubs: their functions are used by live workflows.
+```bash
+python -m unittest discover -s tests -p "test*.py" -v
+```
 
-## Data handling
-
-The SQLite database is runtime state and must remain outside Git. Back it up using the bot's own backup mechanism and store backups in a private location with restricted access. Test restoration on a copy, never on the only production database.
+Эти тесты не заменяют проверку Telegram-сценариев с реальным тестовым ботом.
