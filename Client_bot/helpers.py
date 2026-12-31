@@ -772,11 +772,29 @@ def _compact_ceiling_to_edit(c: dict) -> dict:
                 elif isinstance(p, dict):
                     strip_points.append({"x": safe_float(p.get("x")), "y": safe_float(p.get("y"))})
             mat_name = fx.get("n") or fx.get("material") or ("Трековая система" if is_track else "Световая полоса")
-            fixtures.append({"type": "strip", "points": strip_points,
-                             "length_cm": safe_float(fx.get("len") if fx.get("len") is not None else fx.get("length_cm"), 0),
-                             "material": mat_name, "name": mat_name,
-                             "label": fx.get("l") or fx.get("label") or "",
-                             "wall_offsets": fx.get("wo") or fx.get("wall_offsets") or []})
+            fixture = {
+                "type": "track" if is_track else "strip",
+                "points": strip_points,
+                "length_cm": safe_float(fx.get("len") if fx.get("len") is not None else fx.get("length_cm"), 0),
+                "material": mat_name,
+                "name": mat_name,
+                "label": fx.get("l") or fx.get("label") or "",
+                "wall_offsets": fx.get("wo") or fx.get("wall_offsets") or [],
+            }
+            if is_track:
+                # The editor stores magnetic rail modules separately from the rail
+                # geometry. Keep them when rebuilding the edit URL from a saved project.
+                modules = fx.get("track_modules")
+                if modules is None:
+                    modules = fx.get("tm")
+                fixture["track_modules"] = modules if isinstance(modules, list) else []
+                fixture["track_modules_manual_v2"] = bool(
+                    fx.get("track_modules_manual_v2", fx.get("modules_manual", False))
+                )
+                fixture["track_module_type"] = (
+                    fx.get("track_module_type") or fx.get("module_type") or "spot"
+                )
+            fixtures.append(fixture)
     return {"points": points, "sides_cm": sides_cm, "diagonals": diagonals,
             "material_type": material, "material_color": color,
             "profiles": profiles, "fixtures": fixtures, "unit": "m"}
