@@ -381,9 +381,13 @@ def add_client_project(tg_id: int, project_json: str, name: str = None,
         ver = 1
         if parent_id:
             prow = conn.execute(
-                "SELECT COALESCE(version,1) FROM client_projects WHERE id=?",
-                (int(parent_id),)).fetchone()
-            ver = (int(prow[0]) if prow else 1) + 1
+                "SELECT COALESCE(version,1) FROM client_projects "
+                "WHERE id = ? AND telegram_id = ?",
+                (int(parent_id), int(tg_id)),
+            ).fetchone()
+            if not prow:
+                raise ValueError("Родительский проект не найден у этого клиента")
+            ver = int(prow[0]) + 1
         cur = conn.execute("""INSERT INTO client_projects
             (telegram_id, name, project_json, rooms_count, fixtures_count,
              created_at, updated_at, parent_id, version)
