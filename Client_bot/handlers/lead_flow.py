@@ -13,14 +13,14 @@ from config import (
     MAX_OBJECT_PHOTOS, LEAD_SCHEDULED, INSTALL_SLOT_LABELS, local_today,
 )
 from helpers import (
-    get_client, create_lead, log_event, notify_admin, md_escape, now_str,
+    get_client, create_lead, create_calc_lead_once, log_event, notify_admin, md_escape, now_str,
     count_client_projects, get_all_projects_json_for_lead, get_last_project_json,
     get_selected_project_json_for_lead, list_client_projects, get_client_project,
     log_action, get_lead, update_lead, set_lead_status, format_date_ddmmyyyy,
     get_available_install_dates, is_date_available_for_install,
     add_object_photo, count_object_photos, link_photos_to_lead,
 )
-from services.calendar_svc import get_available_slots, reserve_install_slot
+from services.calendar_svc import get_available_slots, reserve_install_slot, normalize_slot
 from drawing import generate_preview_from_payload
 
 logger = logging.getLogger(__name__)
@@ -170,7 +170,7 @@ async def _create_calc_lead_now(update, context, pid: int) -> int:
     project_label = p.get("name") or f"Проект {pid}"
     rooms = p.get("rooms_count") or 1
 
-    lead_id = create_lead(
+    lead_id, created = create_calc_lead_once(
         telegram_id=uid,
         name=name,
         phone=phone,
@@ -180,6 +180,26 @@ async def _create_calc_lead_now(update, context, pid: int) -> int:
         kind="calc",
         comment=f"project_id={pid}",
     )
+    if not created:
+        target = query.message if query else update.effective_message
+        duplicate_text = (
+            f"✅ Заявка по проекту *{md_escape(project_label)}* уже отправлена "
+            f"(№{lead_id}). Повторно создавать её не нужно."
+        )
+        try:
+            if query and query.message and query.message.text is not None:
+                await query.edit_message_text(
+                    duplicate_text, parse_mode=ParseMode.MARKDOWN,
+                    reply_markup=InlineKeyboardMarkup([
+                        [InlineKeyboardButton("🏠 Главное меню", callback_data="main_menu")]
+                    ]))
+            else:
+                await target.reply_text(duplicate_text, parse_mode=ParseMode.MARKDOWN)
+        except Exception:
+            await target.reply_text(duplicate_text, parse_mode=ParseMode.MARKDOWN)
+        context.user_data["state"] = MENU
+        return MENU
+
     linked = link_photos_to_lead(uid, lead_id)
     log_event(uid, "lead_created_calc", {
         "lead_id": lead_id, "project_id": pid, "rooms": rooms, "photos": linked,
@@ -614,6 +634,26 @@ async def install_slot_chosen(update, context) -> int:
     lead = get_lead(lead_id)
     if not lead or int(lead.get("telegram_id") or 0) != int(q.from_user.id):
         await q.message.reply_text("Заявка не найдена.")
+        return MENU
+
+    # A stale/re-delivered callback for an already booked slot must not
+    # send the administrator a second "new booking" notification.
+    if lead.get("status") == LEAD_SCHEDULED:
+        same_date = str(lead.get("install_date") or "")[:10] == date_str
+        same_slot = normalize_slot(lead.get("install_slot")) == normalize_slot(slot)
+        if same_date and same_slot:
+            try:
+                pretty_existing = datetime.strptime(date_str, "%Y-%m-%d").strftime("%d.%m.%Y")
+            except ValueError:
+                pretty_existing = date_str
+            await q.edit_message_text(
+                f"✅ Монтаж уже назначен: *{pretty_existing}*, "
+                f"*{INSTALL_SLOT_LABELS.get(normalize_slot(slot), slot)}*.",
+                parse_mode=ParseMode.MARKDOWN)
+            return MENU
+        await q.message.reply_text(
+            "Эта заявка уже записана в график. Чтобы изменить дату, "
+            "вернитесь к подтверждению КП и выберите дату заново.")
         return MENU
 
     # Reserve inside one SQLite write transaction. A separate availability
