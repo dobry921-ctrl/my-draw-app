@@ -154,18 +154,24 @@ async def _report(update, context, days, title):
 
 
 async def cb_report_today(update, context):
+    if not _is_admin(update):
+        await _deny(update); return MENU
     await update.callback_query.answer()
     log_action(update.effective_user, "открыл отчёт за сегодня", role="admin")
     return await _report(update, context, 1, "Отчёт за сегодня")
 
 
 async def cb_report_week(update, context):
+    if not _is_admin(update):
+        await _deny(update); return MENU
     await update.callback_query.answer()
     log_action(update.effective_user, "открыл отчёт за неделю", role="admin")
     return await _report(update, context, 7, "Отчёт за неделю")
 
 
 async def cb_report_month(update, context):
+    if not _is_admin(update):
+        await _deny(update); return MENU
     await update.callback_query.answer()
     log_action(update.effective_user, "открыл отчёт за месяц", role="admin")
     return await _report(update, context, 30, "Отчёт за месяц")
@@ -174,7 +180,10 @@ async def cb_report_month(update, context):
 # ============ Клиенты ============
 
 async def cb_clients_list(update, context, page=0):
-    await update.callback_query.answer()
+    if not _is_admin(update):
+        await _deny(update); return MENU
+    if update.callback_query:
+        await update.callback_query.answer()
     per_page = 20
     offset = page * per_page
     conn = get_conn()
@@ -212,7 +221,10 @@ async def cb_clients_list(update, context, page=0):
 # ============ Заявки (new / calc) ============
 
 async def cb_leads_list(update, context):
-    await update.callback_query.answer()
+    if not _is_admin(update):
+        await _deny(update); return MENU
+    if update.callback_query:
+        await update.callback_query.answer()
     log_action(update.effective_user, "открыл список заявок", role="admin")
     conn = get_conn()
     try:
@@ -348,6 +360,8 @@ async def lead_open_project(update, context):
 # ============ QR-статистика ============
 
 async def cb_qr_stats(update, context):
+    if not _is_admin(update):
+        await _deny(update); return MENU
     await update.callback_query.answer()
     log_action(update.effective_user, "открыл статистику QR", role="admin")
     conn = get_conn()
@@ -380,6 +394,8 @@ async def cb_qr_stats(update, context):
 # ============ Excel ============
 
 async def cb_export(update, context):
+    if not _is_admin(update):
+        await _deny(update); return MENU
     await update.callback_query.answer()
     log_action(update.effective_user, "запросил Excel", role="admin")
     await update.callback_query.message.reply_text("⏳ Формирую Excel…")
@@ -402,6 +418,8 @@ async def cb_export(update, context):
 # ============ Broadcast ============
 
 async def cb_broadcast_start(update, context):
+    if not _is_admin(update):
+        await _deny(update); return MENU
     await update.callback_query.answer()
     log_action(update.effective_user, "начал рассылку", role="admin")
     context.user_data["awaiting_broadcast"] = True
@@ -415,6 +433,8 @@ async def cb_broadcast_start(update, context):
 
 
 async def do_broadcast(update, context):
+    if not _is_admin(update):
+        await _deny(update); return MENU
     context.user_data.pop("awaiting_broadcast", None)
     text = (update.message.text or "").strip()
     if not text:
