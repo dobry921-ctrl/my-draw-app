@@ -294,7 +294,8 @@ async def hot_clients_notify(context):
             release_template_send(claim_id)
             return
         confirm_template_send(claim_id)
-        for r in rows:
+        # Отмечаем только тех, кто действительно попал в отправленный список.
+        for r in rows[:15]:
             try:
                 mark_hot_notified(r["telegram_id"])
             except Exception:
@@ -317,7 +318,9 @@ async def stale_leads_reminder(context):
     if not rows:
         return
     claimed = []
-    for row in rows[:15]:
+    for row in rows:
+        if len(claimed) >= 15:
+            break
         claim_id = claim_template_send(ADMIN_CHAT_ID, "stale_lead_reminder", lead_id=row["id"])
         if claim_id is not None:
             claimed.append((row, claim_id))
