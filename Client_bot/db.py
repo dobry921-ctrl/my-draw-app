@@ -314,6 +314,19 @@ def _validate_sqlite_file(path: str) -> None:
         check.close()
 
 
+def _validate_application_db(path: str) -> None:
+    """Проверяет наличие основных таблиц базы бота."""
+    conn = sqlite3.connect("file:" + os.path.abspath(path) + "?mode=ro", uri=True)
+    try:
+        rows = conn.execute("SELECT name FROM sqlite_master WHERE type = char(116,97,98,108,101)").fetchall()
+        tables = {row[0] for row in rows}
+        required = {"clients", "leads", "client_projects"}
+        missing = sorted(required - tables)
+        if missing:
+            raise ValueError("Файл SQLite не похож на базу бота: отсутствуют таблицы " + ", ".join(missing))
+    finally:
+        conn.close()
+
 def backup_db(reason: str = "manual") -> str:
     """Создаёт согласованную резервную копию, включая данные из WAL."""
     os.makedirs(BACKUP_DIR, exist_ok=True)
@@ -387,6 +400,7 @@ def restore_db_from_path(src_path: str) -> str:
     if not os.path.isfile(src_path):
         raise FileNotFoundError(src_path)
     _validate_sqlite_file(src_path)
+    _validate_application_db(src_path)
 
     db_path = os.path.abspath(DB_PATH)
     os.makedirs(os.path.dirname(db_path), exist_ok=True)
