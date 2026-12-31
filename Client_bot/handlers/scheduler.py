@@ -164,7 +164,7 @@ async def followup_clients(context):
         [InlineKeyboardButton("🔕 Не напоминать", callback_data="client_snooze")],
     ])
 
-    from services.messaging_svc import claim_template_send, confirm_template_send, release_template_send
+    from services.messaging_svc import claim_template_send, confirm_template_send, release_template_send, hold_template_send
 
     for r in rows:
         uid = int(r["telegram_id"])
@@ -209,7 +209,7 @@ async def trial_expiring_reminder(context):
     finally:
         conn.close()
 
-    from services.messaging_svc import claim_template_send, confirm_template_send, release_template_send
+    from services.messaging_svc import claim_template_send, confirm_template_send, release_template_send, hold_template_send
     kb = InlineKeyboardMarkup([
         [InlineKeyboardButton("📞 Вызвать мастера", callback_data="lead_start_visit")],
         [InlineKeyboardButton("🎨 Открыть конструктор", callback_data="client_start")],
@@ -280,7 +280,7 @@ async def hot_clients_notify(context):
     """Админу: ежедневный список клиентов с несколькими проектами без заявки."""
     if not _after_local_time(HOT_CLIENT_NOTIFY_HOUR):
         return
-    from services.messaging_svc import claim_template_send, confirm_template_send, release_template_send
+    from services.messaging_svc import claim_template_send, confirm_template_send, release_template_send, hold_template_send
     day_key = local_today().strftime("%Y%m%d")
     claim_id = claim_template_send(ADMIN_CHAT_ID, f"hot_clients_{day_key}")
     if claim_id is None:
@@ -332,7 +332,7 @@ async def stale_leads_reminder(context):
         return
     from services.analytics_svc import stale_leads
     from helpers import update_lead, md_escape, now_str
-    from services.messaging_svc import claim_template_send, confirm_template_send, release_template_send
+    from services.messaging_svc import claim_template_send, confirm_template_send, release_template_send, hold_template_send
     rows = stale_leads(hours=LEAD_STALE_HOURS)
     if not rows:
         return
