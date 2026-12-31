@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-from config import TIMEZONE, FOLLOWUP_MAX, HOT_CLIENT_MIN_PROJECTS, local_now, local_today
+from config import TIMEZONE, FOLLOWUP_MAX, HOT_CLIENT_MIN_PROJECTS, ADMIN_CHAT_ID, local_now, local_today
 from db import get_conn, backup_db
 from helpers import (
     update_client, log_event, notify_admin, md_escape, now_str,
@@ -262,63 +262,101 @@ async def daily_backup(context):
 
 
 async def hot_clients_notify(context):
-    """Уведомление админу о клиентах с 2+ проектами без заявки."""
-    rows = find_hot_clients(min_projects=HOT_CLIENT_MIN_PROJECTS, days_since_notify=3)
-    if not rows:
+    """Админу: ежедневный список клиентов с несколькими проектами без заявки."""
+    from services.messaging_svc import claim_template_send, confirm_template_send, release_template_send
+    day_key = local_today().strftime("%Y%m%d")
+    claim_id = claim_template_send(ADMIN_CHAT_ID, f"hot_clients_{day_key}")
+    if claim_id is None:
         return
-    lines = [
-        f"🔥 *Горячие клиенты* (проектов ≥ {HOT_CLIENT_MIN_PROJECTS}, без заявки)",
-        f"Найдено: *{len(rows)}*",
-        "",
-    ]
-    for r in rows[:15]:
-        uname = f"@{r['username']}" if r.get("username") else (r.get("full_name") or "—")
-        lines.append(
-            f"`{r['telegram_id']}` · {md_escape(uname)}\n"
-            f"  проектов: *{r.get('projects_n') or 0}* · "
-            f"`{r.get('source') or 'direct'}`"
-        )
+    try:
+        rows = find_hot_clients(min_projects=HOT_CLIENT_MIN_PROJECTS, days_since_notify=3)
+        if not rows:
+            confirm_template_send(claim_id)
+            return
+        lines = [
+            f"🔥 *Горячие клиенты* (проектов ≥ {HOT_CLIENT_MIN_PROJECTS}, без заявки)",
+            f"Найдено: *{len(rows)}*",
+            "",
+        ]
+        for r in rows[:15]:
+            uname = f"@{r['username']}" if r.get("username") else (r.get("full_name") or "—")
+            lines.append(
+                f"`{r['telegram_id']}` · {md_escape(uname)}\n"
+                f"  проектов: *{r.get('projects_n') or 0}* · `{r.get('source') or 'direct'}`"
+            )
+        lines.extend(["", "_Клиенты активно строят 3D, но ещё не оставили заявку._"])
+        kb = InlineKeyboardMarkup([
+            [InlineKeyboardButton("🔥 Список", callback_data="adm_hot")],
+            [InlineKeyboardButton("🛡 Админ", callback_data="adm_panel")],
+        ])
+        delivered = await notify_admin(context.bot, "\n".join(lines), reply_markup=kb)
+        if not delivered:
+            release_template_send(claim_id)
+            return
+        confirm_template_send(claim_id)
+        for r in rows:
+            try:
+                mark_hot_notified(r["telegram_id"])
+            except Exception:
+                logger.exception("mark hot client notified %s", r.get("telegram_id"))
+    except Exception:
         try:
-            mark_hot_notified(r["telegram_id"])
+            release_template_send(claim_id)
         except Exception:
-            pass
-    lines.append("")
-    lines.append("_Клиенты активно строят 3D, но ещё не оставили заявку._")
-    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-    kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton("🔥 Список", callback_data="adm_hot")],
-        [InlineKeyboardButton("🛡 Админ", callback_data="adm_panel")],
-    ])
-    await notify_admin(context.bot, "\n".join(lines), reply_markup=kb)
+            logger.exception("hot clients claim cleanup")
+        logger.exception("hot_clients_notify failed")
 
 
 async def stale_leads_reminder(context):
-    """Админу: заявки без движения N часов."""
-    from config import LEAD_STALE_HOURS, LEAD_STATUS_LABELS
+    """Админу: заявки без движения N часов; напоминания резервируются по каждой заявке."""
+    from config import LEAD_STALE_HOURS, LEAD_STATUS_LABELS, ADMIN_CHAT_ID
     from services.analytics_svc import stale_leads
     from helpers import update_lead, md_escape, now_str
+    from services.messaging_svc import claim_template_send, confirm_template_send, release_template_send
     rows = stale_leads(hours=LEAD_STALE_HOURS)
     if not rows:
         return
-    lines = [f"⏰ *Заявки без движения ≥ {LEAD_STALE_HOURS} ч*", f"Найдено: *{len(rows)}*", ""]
-    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+    claimed = []
+    for row in rows[:15]:
+        claim_id = claim_template_send(ADMIN_CHAT_ID, "stale_lead_reminder", lead_id=row["id"])
+        if claim_id is not None:
+            claimed.append((row, claim_id))
+    if not claimed:
+        return
+    lines = [
+        f"⏰ *Заявки без движения ≥ {LEAD_STALE_HOURS} ч*",
+        f"Найдено: *{len(claimed)}*",
+        "",
+    ]
     kb_rows = []
-    for r in rows[:15]:
+    for row, _claim_id in claimed:
         lines.append(
-            f"#{r['id']} · {LEAD_STATUS_LABELS.get(r.get('status'), r.get('status'))} · "
-            f"{md_escape((r.get('name') or '—')[:20])} · `{md_escape(r.get('phone') or '')}`"
+            f"#{row['id']} · {LEAD_STATUS_LABELS.get(row.get('status'), row.get('status'))} · "
+            f"{md_escape((row.get('name') or '—')[:20])} · `{md_escape(row.get('phone') or '')}`"
         )
         kb_rows.append([InlineKeyboardButton(
-            f"#{r['id']} {(r.get('name') or '')[:16]}",
-            callback_data=f"adm_lead_{r['id']}",
+            f"#{row['id']} {(row.get('name') or '')[:16]}",
+            callback_data=f"adm_lead_{row['id']}",
         )])
-        try:
-            update_lead(r["id"], last_reminded_at=now_str())
-        except Exception:
-            pass
     kb_rows.append([InlineKeyboardButton("🛡 Админ", callback_data="adm_panel")])
-    await notify_admin(context.bot, "\n".join(lines),
-                       reply_markup=InlineKeyboardMarkup(kb_rows))
+    delivered = await notify_admin(
+        context.bot, "\n".join(lines),
+        reply_markup=InlineKeyboardMarkup(kb_rows),
+    )
+    if not delivered:
+        for _row, claim_id in claimed:
+            try:
+                release_template_send(claim_id)
+            except Exception:
+                logger.exception("stale lead claim cleanup %s", claim_id)
+        return
+    reminded_at = now_str()
+    for row, claim_id in claimed:
+        try:
+            confirm_template_send(claim_id)
+            update_lead(row["id"], last_reminded_at=reminded_at)
+        except Exception:
+            logger.exception("stale lead reminder confirmation %s", row["id"])
 
 
 async def before_install_reminders(context):
