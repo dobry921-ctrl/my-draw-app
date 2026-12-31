@@ -113,7 +113,10 @@ async def kp_discount_value(update, context) -> int:
         await update.message.reply_text("Введите число 0–100:")
         return WAIT_KP_DISCOUNT
     pct = max(0.0, min(100.0, pct))
-    _save_state(lead_id, {"discount_pct": pct})
+    lead = get_lead(lead_id)
+    state = _load_state(lead) if lead else {"discount_pct": 0.0}
+    state["discount_pct"] = pct
+    _save_state(lead_id, state)
     log_action(update.effective_user, f"скидка {pct}% по заявке #{lead_id}", role="admin")
     await update.message.reply_text(f"✅ Скидка {fmt_money(pct)}% установлена.")
     context.user_data["state"] = MENU
