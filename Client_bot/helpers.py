@@ -1293,24 +1293,29 @@ def format_kp_text(lead: dict, calc: dict) -> str:
 
 # ======================== NOTIFY ========================
 
-async def notify_admin(bot, text: str, reply_markup=None):
-    if not ADMIN_CHAT_ID: return
+async def notify_admin(bot, text: str, reply_markup=None) -> bool:
+    """Отправляет сообщение администратору и возвращает факт успешной доставки."""
+    if not ADMIN_CHAT_ID:
+        return False
     try:
         await bot.send_message(chat_id=ADMIN_CHAT_ID, text=text[:4000],
                                parse_mode=ParseMode.MARKDOWN,
                                reply_markup=reply_markup,
                                disable_web_page_preview=True)
-        return
+        return True
     except Exception as e:
         err_text = str(e).lower()
         if "can't parse entities" not in err_text and "parse entities" not in err_text:
-            logger.warning("notify_admin: %s", e); return
+            logger.warning("notify_admin: %s", e)
+            return False
     try:
         await bot.send_message(chat_id=ADMIN_CHAT_ID, text=text[:4000],
                                reply_markup=reply_markup,
                                disable_web_page_preview=True)
+        return True
     except Exception as e2:
         logger.warning("notify_admin (no md): %s", e2)
+        return False
 
 # ======================== ЗАМЕТКИ К ЗАЯВКЕ ========================
 
