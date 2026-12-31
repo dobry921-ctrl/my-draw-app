@@ -16,6 +16,7 @@ from helpers import (
 from services.analytics_svc import funnel_counts, conversion_stats, source_ltv
 from services.messaging_svc import (
     get_template, list_template_keys, template_label, log_template_send,
+    claim_template_send, confirm_template_send, release_template_send,
 )
 
 logger = logging.getLogger(__name__)
@@ -234,12 +235,28 @@ async def send_template_to_lead(update, context) -> int:
         await q.message.reply_text("Нет клиента.")
         return MENU
     text = get_template(key)
+    # Один и тот же callback на карточке заявки не должен рассылать сообщение повторно.
+    source_id = getattr(q.message, "message_id", 0)
+    claim_key = f"manual_{key}_{source_id}"[:64]
+    tg_id = int(lead["telegram_id"])
+    claim_id = claim_template_send(tg_id, claim_key, lead_id=lead_id)
+    if claim_id is None:
+        await q.message.reply_text("ℹ️ Это сообщение с данной карточки уже отправлялось.")
+        return MENU
+    sent_to_telegram = False
     try:
-        await context.bot.send_message(int(lead["telegram_id"]), text)
-        log_template_send(int(lead["telegram_id"]), key, lead_id=lead_id)
+        await context.bot.send_message(tg_id, text)
+        sent_to_telegram = True
+        confirm_template_send(claim_id)
+        log_template_send(tg_id, key, lead_id=lead_id)
         log_action(update.effective_user, f"шаблон {key} → lead #{lead_id}", role="admin")
         await q.message.reply_text("✅ Сообщение отправлено клиенту.")
     except Exception as e:
+        if not sent_to_telegram:
+            try:
+                release_template_send(claim_id)
+            except Exception:
+                logger.exception("template send claim cleanup lead=%s", lead_id)
         await q.message.reply_text(f"❌ {e}")
     return MENU
 
