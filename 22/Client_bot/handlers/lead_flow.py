@@ -484,6 +484,29 @@ async def client_accept_price(update, context) -> int:
         # client's lead by guessing or reusing its numeric identifier.
         await q.message.reply_text("Заявка не найдена."); return MENU
 
+    if lead.get("status") == LEAD_SCHEDULED:
+        try:
+            booked_date = datetime.strptime(
+                str(lead.get("install_date") or ""), "%Y-%m-%d"
+            ).strftime("%d.%m.%Y")
+        except ValueError:
+            booked_date = lead.get("install_date") or "дата не указана"
+        booked_slot = INSTALL_SLOT_LABELS.get(
+            normalize_slot(lead.get("install_slot")),
+            lead.get("install_slot") or "время не указано",
+        )
+        await q.message.reply_text(
+            f"ℹ️ Монтаж по этой заявке уже назначен: {booked_date}, {booked_slot}. "
+            "Повторно менять статус заявки не нужно."
+        )
+        return MENU
+
+    if lead.get("status") == "accepted" and context.user_data.get("accept_lead_id") == lead_id:
+        await q.message.reply_text(
+            "Вы уже подтвердили это КП. Завершите выбор даты и времени монтажа."
+        )
+        return WAIT_INSTALL_DATE
+
     update_lead(lead_id, status="accepted")
     log_event(update.effective_user.id, "client_accept", {"lead_id": lead_id})
 
@@ -697,6 +720,7 @@ async def install_slot_chosen(update, context) -> int:
         await q.edit_message_text(confirm, parse_mode=ParseMode.MARKDOWN)
     except Exception:
         await q.message.reply_text(confirm, parse_mode=ParseMode.MARKDOWN)
+    context.user_data.pop("accept_lead_id", None)
     context.user_data["state"] = MENU
     return MENU
 
@@ -713,7 +737,12 @@ async def client_reject_price(update, context) -> int:
         # client's lead by guessing or reusing its numeric identifier.
         await q.message.reply_text("Заявка не найдена."); return MENU
 
+    if lead.get("status") == "rejected":
+        await q.message.reply_text("ℹ️ По этой заявке отказ уже зафиксирован.")
+        return MENU
+
     update_lead(lead_id, status="rejected")
+    context.user_data.pop("accept_lead_id", None)
     log_event(update.effective_user.id, "client_reject", {"lead_id": lead_id})
 
     await notify_admin(
