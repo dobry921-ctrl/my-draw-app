@@ -1764,16 +1764,15 @@
             nativeTouchStart = null;
             nativeTouchMulti = false;
             nativeTouchStartedOnFixture = false;
-            if (!start || wasMulti || onFixture || e.changedTouches.length !== 1) return;
+            if (!start || wasMulti || e.changedTouches.length !== 1) return;
             const t = e.changedTouches[0];
-            if (Math.hypot(t.clientX - start.x, t.clientY - start.y) > 18) return;
+            const moved = Math.hypot(t.clientX - start.x, t.clientY - start.y);
             const rect = canvas.getBoundingClientRect();
             const insideCanvas = t.clientX >= rect.left && t.clientX <= rect.right &&
                 t.clientY >= rect.top && t.clientY <= rect.bottom;
-            if (!insideCanvas) return;
 
-            // Clear stale pointer state before placing the tap. Some Telegram
-            // WebViews deliver touchend but leave the corresponding pointer active.
+            // A touch sequence must never leave a stale pointer behind, including
+            // when the user dragged an existing fixture or moved outside the canvas.
             activePointers = [];
             activeGesture = null;
             lastPanPos = null;
@@ -1782,6 +1781,7 @@
             dragFixture = null;
             lockScrollForDrag(false);
 
+            if (moved > 18 || onFixture || !insideCanvas) return;
             handleCanvasTap(toWorld(t.clientX - rect.left, t.clientY - rect.top));
             e.preventDefault();
         }, { capture: true, passive: false });
