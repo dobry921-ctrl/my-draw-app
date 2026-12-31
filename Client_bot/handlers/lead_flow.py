@@ -460,7 +460,9 @@ async def client_accept_price(update, context) -> int:
     except (ValueError, TypeError): return MENU
 
     lead = get_lead(lead_id)
-    if not lead:
+    if not lead or int(lead.get("telegram_id") or 0) != int(q.from_user.id):
+        # Callback IDs are user-controlled. Never let one client change another
+        # client's lead by guessing or reusing its numeric identifier.
         await q.message.reply_text("Заявка не найдена."); return MENU
 
     update_lead(lead_id, status="accepted")
@@ -507,7 +509,9 @@ async def install_date_chosen(update, context) -> int:
         return MENU
 
     lead = get_lead(lead_id)
-    if not lead:
+    if not lead or int(lead.get("telegram_id") or 0) != int(q.from_user.id):
+        # Callback IDs are user-controlled. Never let one client change another
+        # client's lead by guessing or reusing its numeric identifier.
         await q.message.reply_text("Заявка не найдена."); return MENU
 
     if not is_date_available_for_install(date_str):
@@ -608,7 +612,7 @@ async def install_slot_chosen(update, context) -> int:
         return MENU
 
     lead = get_lead(lead_id)
-    if not lead:
+    if not lead or int(lead.get("telegram_id") or 0) != int(q.from_user.id):
         await q.message.reply_text("Заявка не найдена.")
         return MENU
 
@@ -665,7 +669,9 @@ async def client_reject_price(update, context) -> int:
     except (ValueError, TypeError): return MENU
 
     lead = get_lead(lead_id)
-    if not lead:
+    if not lead or int(lead.get("telegram_id") or 0) != int(q.from_user.id):
+        # Callback IDs are user-controlled. Never let one client change another
+        # client's lead by guessing or reusing its numeric identifier.
         await q.message.reply_text("Заявка не найдена."); return MENU
 
     update_lead(lead_id, status="rejected")
