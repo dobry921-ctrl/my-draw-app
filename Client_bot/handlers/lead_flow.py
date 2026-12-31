@@ -720,6 +720,7 @@ async def install_slot_chosen(update, context) -> int:
         await q.edit_message_text(confirm, parse_mode=ParseMode.MARKDOWN)
     except Exception:
         await q.message.reply_text(confirm, parse_mode=ParseMode.MARKDOWN)
+    context.user_data.pop("accept_lead_id", None)
     context.user_data["state"] = MENU
     return MENU
 
@@ -741,6 +742,7 @@ async def client_reject_price(update, context) -> int:
         return MENU
 
     update_lead(lead_id, status="rejected")
+    context.user_data.pop("accept_lead_id", None)
     log_event(update.effective_user.id, "client_reject", {"lead_id": lead_id})
 
     await notify_admin(
