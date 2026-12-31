@@ -337,6 +337,41 @@ class TestMessaging(unittest.TestCase):
 
 
 class TestDatabaseBackup(unittest.TestCase):
+    def test_readonly_uri_is_platform_safe(self):
+        import db
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "database with spaces.db")
+            uri = db._sqlite_readonly_uri(path)
+            self.assertTrue(uri.startswith("file:"))
+            self.assertTrue(uri.endswith("?mode=ro"))
+
+    def test_restore_rejects_non_bot_database_without_touching_live_db(self):
+        import sqlite3
+        import db
+        old_db_path, old_backup_dir = db.DB_PATH, db.BACKUP_DIR
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                db.DB_PATH = os.path.join(tmp, "live", "bot.db")
+                db.BACKUP_DIR = os.path.join(tmp, "backups")
+                live = db.get_conn()
+                live.execute("CREATE TABLE marker (value TEXT)")
+                live.execute("INSERT INTO marker(value) VALUES ('keep')")
+                live.commit()
+                live.close()
+                invalid = os.path.join(tmp, "not_a_bot.db")
+                raw = sqlite3.connect(invalid)
+                raw.execute("CREATE TABLE unrelated (value TEXT)")
+                raw.commit()
+                raw.close()
+                with self.assertRaises(ValueError):
+                    db.restore_db_from_path(invalid)
+                check = db.get_conn()
+                value = check.execute("SELECT value FROM marker").fetchone()[0]
+                check.close()
+                self.assertEqual(value, "keep")
+            finally:
+                db.DB_PATH, db.BACKUP_DIR = old_db_path, old_backup_dir
+
     def test_backup_and_restore(self):
         import db
         old_db_path, old_backup_dir = db.DB_PATH, db.BACKUP_DIR
