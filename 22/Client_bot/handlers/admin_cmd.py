@@ -745,6 +745,13 @@ async def receive_db_upload(update, context) -> int:
     if not name.endswith(".db"):
         await update.message.reply_text("Файл должен иметь расширение .db")
         return MENU
+    max_size = 20 * 1024 * 1024
+    if doc.file_size and doc.file_size > max_size:
+        await update.message.reply_text(
+            "Файл базы слишком большой для загрузки через Telegram. "
+            "Максимальный размер: 20 МБ."
+        )
+        return MENU
     import os
     tmp = None
     try:
