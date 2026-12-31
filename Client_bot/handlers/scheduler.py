@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.error import NetworkError
 
 from config import TIMEZONE, FOLLOWUP_MAX, HOT_CLIENT_MIN_PROJECTS, ADMIN_CHAT_ID, HOT_CLIENT_NOTIFY_HOUR, LEAD_REMINDER_HOUR, local_now, local_today
 from db import get_conn, backup_db
@@ -184,7 +185,10 @@ async def followup_clients(context):
         except Exception as e:
             if claim_id is not None and not sent_to_telegram:
                 try:
-                    release_template_send(claim_id)
+                    if isinstance(e, NetworkError):
+                        hold_template_send(claim_id)
+                    else:
+                        release_template_send(claim_id)
                 except Exception:
                     logger.exception("followup claim cleanup %s", uid)
             logger.warning("followup %s: %s", uid, e)
@@ -231,7 +235,10 @@ async def trial_expiring_reminder(context):
         except Exception as e:
             if claim_id is not None and not sent_to_telegram:
                 try:
-                    release_template_send(claim_id)
+                    if isinstance(e, NetworkError):
+                        hold_template_send(claim_id)
+                    else:
+                        release_template_send(claim_id)
                 except Exception:
                     logger.exception("trial reminder claim cleanup %s", uid)
             logger.warning("trial expiring %s: %s", uid, e)
@@ -382,7 +389,7 @@ async def before_install_reminders(context):
         return
     from datetime import date, timedelta
     from config import LEAD_SCHEDULED, INSTALL_SLOT_LABELS
-    from services.messaging_svc import get_template, claim_template_send, confirm_template_send, release_template_send
+    from services.messaging_svc import get_template, claim_template_send, confirm_template_send, release_template_send, hold_template_send
     from db import get_conn
     tomorrow = (local_today() + timedelta(days=1)).strftime("%Y-%m-%d")
     conn = get_conn()
@@ -412,7 +419,10 @@ async def before_install_reminders(context):
         except Exception as e:
             if claim_id is not None and not sent_to_telegram:
                 try:
-                    release_template_send(claim_id)
+                    if isinstance(e, NetworkError):
+                        hold_template_send(claim_id)
+                    else:
+                        release_template_send(claim_id)
                 except Exception:
                     logger.exception("before_install claim cleanup %s", r["id"])
             logger.warning("before_install %s: %s", r["id"], e)
