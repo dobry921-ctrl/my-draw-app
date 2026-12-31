@@ -1,4 +1,6 @@
 import os
+from datetime import datetime, date
+from zoneinfo import ZoneInfo
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -33,6 +35,18 @@ TRIAL_DAYS = int(os.environ.get("TRIAL_DAYS", "5"))
 TRIAL_READONLY_DAYS = int(os.environ.get("TRIAL_READONLY_DAYS", "2"))
 
 TIMEZONE = os.environ.get("TIMEZONE", "Europe/Minsk")
+
+
+def local_now() -> datetime:
+    """Current timezone-aware local datetime used by business workflows."""
+    return datetime.now(ZoneInfo(TIMEZONE))
+
+
+def local_today() -> date:
+    """Current local calendar date (not the host machine's date)."""
+    return local_now().date()
+
+
 DAILY_REPORT_HOUR = int(os.environ.get("DAILY_REPORT_HOUR", "21"))
 MORNING_REPORT = os.environ.get("MORNING_REPORT", "0") == "1"
 
