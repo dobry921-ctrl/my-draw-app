@@ -544,6 +544,48 @@ def create_calc_lead_once(telegram_id, name, phone, address, time_s,
     return lead_id, True
 
 
+def create_lead_once(telegram_id, name, phone, address, time_s,
+                    project_json=None, kind="visit", dedupe_seconds: int = 120) -> tuple[int, bool]:
+    """Атомарно создаёт заявку и возвращает существующую при повторном callback."""
+    client = get_client(telegram_id) or {}
+    now = now_str()
+    cutoff = (local_now() - timedelta(seconds=max(1, int(dedupe_seconds)))).strftime(
+        "%Y-%m-%d %H:%M:%S"
+    )
+    conn = get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        existing = conn.execute(
+            """SELECT id FROM leads
+               WHERE telegram_id = ? AND kind = ? AND name IS ? AND phone IS ?
+                 AND address IS ? AND preferred_time IS ? AND project_json IS ?
+                 AND status NOT IN (?, ?) AND created_at >= ?
+               ORDER BY id DESC LIMIT 1""",
+            (int(telegram_id), kind, name, phone, address, time_s, project_json,
+             LEAD_REJECTED, LEAD_DONE, cutoff),
+        ).fetchone()
+        if existing:
+            conn.commit()
+            return int(existing["id"]), False
+        cur = conn.execute(
+            """INSERT INTO leads
+               (telegram_id, name, phone, address, preferred_time, project_json,
+                source, status, kind, created_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            (int(telegram_id), name, phone, address, time_s, project_json,
+             client.get("source"), LEAD_NEW, kind, now),
+        )
+        lead_id = int(cur.lastrowid)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    update_client(telegram_id, status="lead", lead_at=now,
+                  name=name, phone=phone, address=address)
+    return lead_id, True
+
 def get_lead(lead_id: int):
     conn = get_conn()
     row = conn.execute("SELECT * FROM leads WHERE id = ?", (int(lead_id),)).fetchone()
