@@ -279,6 +279,61 @@ class TestProjectOwnership(unittest.TestCase):
             conn.close()
 
 
+class TestProjectMetadataSync(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from db import init_db
+        init_db()
+
+    def test_editing_older_project_keeps_latest_legacy_snapshot(self):
+        from db import get_conn
+        from helpers import add_client_project, update_client_project_json, delete_client_project
+
+        uid = 880083
+        first_json = '{"type":"drawing_set","ceilings":[{"name":"First","points":[{"x":0,"y":0},{"x":2,"y":0},{"x":2,"y":2}]}]}'
+        second_json = '{"type":"drawing_set","ceilings":[{"name":"Second","points":[{"x":0,"y":0},{"x":3,"y":0},{"x":3,"y":3}]}]}'
+        edited_json = '{"type":"drawing_set","ceilings":[{"name":"First edited","points":[{"x":0,"y":0},{"x":4,"y":0},{"x":4,"y":4}]}]}'
+
+        conn = get_conn()
+        conn.execute(
+            "INSERT OR REPLACE INTO clients (telegram_id, first_seen_at, project_count) "
+            "VALUES (?, '2027-01-01 00:00:00', 0)",
+            (uid,),
+        )
+        conn.commit()
+        conn.close()
+
+        try:
+            first_id = add_client_project(uid, first_json, name="First")
+            second_id = add_client_project(uid, second_json, name="Second")
+            self.assertTrue(update_client_project_json(first_id, uid, edited_json))
+
+            conn = get_conn()
+            client = conn.execute(
+                "SELECT project_json, project_count FROM clients WHERE telegram_id = ?",
+                (uid,),
+            ).fetchone()
+            self.assertEqual(client["project_json"], second_json)
+            self.assertEqual(client["project_count"], 2)
+            conn.close()
+
+            self.assertTrue(delete_client_project(second_id, uid))
+            conn = get_conn()
+            client = conn.execute(
+                "SELECT project_json, project_count FROM clients WHERE telegram_id = ?",
+                (uid,),
+            ).fetchone()
+            self.assertEqual(client["project_json"], edited_json)
+            self.assertEqual(client["project_count"], 1)
+            conn.close()
+        finally:
+            conn = get_conn()
+            conn.execute("DELETE FROM client_projects WHERE telegram_id = ?", (uid,))
+            conn.execute("DELETE FROM clients WHERE telegram_id = ?", (uid,))
+            conn.commit()
+            conn.close()
+
+
 class TestCalcLeadDeduplication(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
