@@ -83,7 +83,8 @@ def _extract_ceiling(payload: dict):
                 elif isinstance(p, dict):
                     strip_pts.append({"x": _f(p.get("x")) * 100, "y": _f(p.get("y")) * 100})
             if strip_pts:
-                fixtures_cm.append({"type": "strip", "points": strip_pts})
+                fixture_type = "track" if t in ("tr", "track", "трек") else "strip"
+                fixtures_cm.append({"type": fixture_type, "points": strip_pts})
 
     return {
         "points_cm": points_cm,
@@ -94,68 +95,69 @@ def _extract_ceiling(payload: dict):
     }
 
 
-def generate_preview_from_payload(payload: dict) -> BytesIO:
-    """Строит PNG-превью по данным из draw.html (drawing_set)."""
-    data = _extract_ceiling(payload)
-    if not data or len(data["points_cm"]) < 3:
-        raise ValueError("Мало данных для превью")
-
+def _draw_ceiling(ax, data: dict):
     coords = [(p["x"], p["y"]) for p in data["points_cm"]]
     sides = data["sides_cm"]
-    fixtures = data["fixtures_cm"]
-
-    fig, ax = plt.subplots(figsize=(10, 10))
-
     xs = [p[0] for p in coords] + [coords[0][0]]
     ys = [p[1] for p in coords] + [coords[0][1]]
-    ax.plot(xs, ys, "o-", color="#1a73e8", linewidth=2.5, markersize=8, zorder=3)
+    ax.plot(xs, ys, "o-", color="#1a73e8", linewidth=2.5, markersize=7, zorder=3)
     ax.fill(xs, ys, alpha=0.12, color="#1a73e8", zorder=1)
 
-    n = len(coords)
-    for i in range(n):
-        x1, y1 = coords[i]
-        x2, y2 = coords[(i + 1) % n]
+    for i, (x1, y1) in enumerate(coords):
+        x2, y2 = coords[(i + 1) % len(coords)]
         mx, my = (x1 + x2) / 2, (y1 + y2) / 2
         label = f"{int(sides[i])}" if i < len(sides) else ""
         if label:
-            ax.text(mx, my, label, ha="center", va="center", fontsize=10,
+            ax.text(mx, my, label, ha="center", va="center", fontsize=9,
                     fontweight="bold", color="#c0392b",
                     bbox=dict(boxstyle="round,pad=0.2", facecolor="white",
                               edgecolor="#c0392b", alpha=0.95), zorder=5)
 
-    for fx in fixtures:
+    for fx in data["fixtures_cm"]:
         t = fx.get("type")
-        if t == "spot":
-            ax.plot(fx["x"], fx["y"], "o", color="#f39c12", markersize=12,
-                    markeredgecolor="#b9770e", markeredgewidth=1.5, zorder=6)
-            ax.plot(fx["x"], fx["y"], "+", color="white", markersize=9,
-                    markeredgewidth=2, zorder=7)
-        elif t == "chandelier":
-            ax.plot(fx["x"], fx["y"], "o", color="#c0392b", markersize=16,
-                    markeredgecolor="#7b241c", markeredgewidth=1.5, zorder=6)
-            ax.plot(fx["x"], fx["y"], "x", color="white", markersize=10,
-                    markeredgewidth=2.5, zorder=7)
-        elif t == "strip":
+        if t in ("spot", "chandelier"):
+            color = "#f39c12" if t == "spot" else "#c0392b"
+            marker = "o" if t == "spot" else "D"
+            ax.plot(fx["x"], fx["y"], marker, color=color, markersize=11, zorder=6)
+        elif t in ("strip", "track"):
             pts = fx.get("points") or []
             if len(pts) >= 2:
                 sxs = [p["x"] for p in pts]
                 sys_ = [p["y"] for p in pts]
-                ax.plot(sxs, sys_, "-", color="#f1c40f", linewidth=5,
+                color = "#f1c40f" if t == "strip" else "#566573"
+                width = 5 if t == "strip" else 7
+                ax.plot(sxs, sys_, "-", color=color, linewidth=width,
                         solid_capstyle="round", zorder=4)
 
-    ax.invert_yaxis()
-    ax.set_aspect("equal", adjustable="datalim")
-    ax.set_xticks([])
-    ax.set_yticks([])
-    for spine in ax.spines.values():
-        spine.set_visible(False)
 
-    material = data.get("material") or ""
-    color = data.get("color") or ""
-    title_bits = [b for b in (material, color) if b]
-    if title_bits:
-        ax.set_title(" · ".join(title_bits), fontsize=13,
-                     fontweight="bold", color="#1a73e8", pad=12)
+def generate_preview_from_payload(payload: dict) -> BytesIO:
+    """Builds one preview image containing every ceiling in a drawing_set."""
+    ceilings = payload.get("ceilings") or []
+    all_data = []
+    for ceiling in ceilings:
+        if not isinstance(ceiling, dict):
+            continue
+        data = _extract_ceiling({"ceilings": [ceiling]})
+        if data and len(data["points_cm"]) >= 3:
+            all_data.append(data)
+
+    if not all_data:
+        raise ValueError("Мало данных для превью")
+
+    count = len(all_data)
+    fig, axes = plt.subplots(count, 1, figsize=(10, max(7, 7 * count)), squeeze=False)
+    for index, (ax, data) in enumerate(zip(axes[:, 0], all_data), start=1):
+        _draw_ceiling(ax, data)
+        ax.invert_yaxis()
+        ax.set_aspect("equal", adjustable="datalim")
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+        name = (ceilings[index - 1].get("name") or f"Комната {index}") if index <= len(ceilings) else f"Комната {index}"
+        title_bits = [name, data.get("material") or "", data.get("color") or ""]
+        ax.set_title(" · ".join(bit for bit in title_bits if bit),
+                     fontsize=12, fontweight="bold", color="#1a73e8", pad=10)
 
     fig.tight_layout()
     buf = BytesIO()
