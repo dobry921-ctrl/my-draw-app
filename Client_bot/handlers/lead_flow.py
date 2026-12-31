@@ -10,7 +10,7 @@ from telegram.ext import ContextTypes
 from config import (
     MENU, WAIT_LEAD_NAME, WAIT_LEAD_PHONE, WAIT_LEAD_ADDRESS,
     WAIT_LEAD_TIME, WAIT_INSTALL_DATE, WAIT_OBJECT_PHOTO,
-    MAX_OBJECT_PHOTOS, LEAD_SCHEDULED, INSTALL_SLOT_LABELS,
+    MAX_OBJECT_PHOTOS, LEAD_SCHEDULED, INSTALL_SLOT_LABELS, local_today,
 )
 from helpers import (
     get_client, create_lead, log_event, notify_admin, md_escape, now_str,
@@ -474,7 +474,7 @@ async def client_accept_price(update, context) -> int:
     available = get_available_install_dates(days_ahead=28, max_dates=14)
     weekdays_ru = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
     rows = []
-    today = datetime.now().date()
+    today = local_today()
     for ds in available:
         d = datetime.strptime(ds, "%Y-%m-%d").date()
         label = f"{weekdays_ru[d.weekday()]} {d.strftime('%d.%m')}"
