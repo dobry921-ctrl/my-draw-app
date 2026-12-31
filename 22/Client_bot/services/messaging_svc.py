@@ -30,20 +30,36 @@ def get_template(key: str) -> str:
 
 
 def claim_template_send(telegram_id: int, template_key: str, lead_id: int = None) -> int | None:
-    """Атомарно резервирует одноразовую отправку шаблона для клиента/заявки."""
+    """Резервирует отправку; зависший pending можно повторить через 15 минут."""
     now = local_now().strftime("%Y-%m-%d %H:%M:%S")
     conn = get_conn()
     try:
         conn.execute("BEGIN IMMEDIATE")
         existing = conn.execute(
-            "SELECT id FROM message_log WHERE telegram_id = ? AND template_key = ? AND lead_id IS ? LIMIT 1",
+            "SELECT id, send_status, created_at FROM message_log "
+            "WHERE telegram_id = ? AND template_key = ? AND lead_id IS ? "
+            "ORDER BY id DESC LIMIT 1",
             (int(telegram_id), str(template_key)[:64], lead_id),
         ).fetchone()
         if existing:
+            if existing["send_status"] != "pending":
+                conn.commit()
+                return None
+            cur = conn.execute(
+                "UPDATE message_log SET created_at = ? "
+                "WHERE id = ? AND send_status = 'pending' "
+                "AND datetime(created_at) <= datetime(?, '-15 minutes')",
+                (now, int(existing["id"]), now),
+            )
+            if cur.rowcount != 1:
+                conn.commit()
+                return None
             conn.commit()
-            return None
+            return int(existing["id"])
         cur = conn.execute(
-            "INSERT INTO message_log (telegram_id, template_key, lead_id, created_at) VALUES (?,?,?,?)",
+            "INSERT INTO message_log "
+            "(telegram_id, template_key, lead_id, created_at, send_status) "
+            "VALUES (?,?,?,?, 'pending')",
             (int(telegram_id), str(template_key)[:64], lead_id, now),
         )
         conn.commit()
@@ -55,11 +71,27 @@ def claim_template_send(telegram_id: int, template_key: str, lead_id: int = None
         conn.close()
 
 
-def release_template_send(log_id: int) -> None:
-    """Снимает резерв отправки, если Telegram не принял сообщение."""
+def confirm_template_send(log_id: int) -> None:
+    """Фиксирует успешную отправку, чтобы повторный запуск не дублировал её."""
     conn = get_conn()
     try:
-        conn.execute("DELETE FROM message_log WHERE id = ?", (int(log_id),))
+        conn.execute(
+            "UPDATE message_log SET send_status = 'sent' WHERE id = ?",
+            (int(log_id),),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def release_template_send(log_id: int) -> None:
+    """Снимает резерв, если отправка в Telegram завершилась ошибкой."""
+    conn = get_conn()
+    try:
+        conn.execute(
+            "DELETE FROM message_log WHERE id = ? AND send_status = 'pending'",
+            (int(log_id),),
+        )
         conn.commit()
     finally:
         conn.close()
