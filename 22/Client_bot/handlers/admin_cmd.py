@@ -579,6 +579,15 @@ async def lead_set_status(update, context) -> int:
                   "kp_sent", "prepay", "scheduled", "done", "rejected")
     if status not in allowed_st:
         return MENU
+    current = get_lead(lead_id)
+    if not current:
+        await q.message.reply_text("Заявка не найдена.")
+        return MENU
+    if current.get("status") in (LEAD_SCHEDULED, LEAD_DONE) and status not in (LEAD_SCHEDULED, LEAD_DONE):
+        await q.message.reply_text(
+            "Эта заявка уже стала заказом. Меняйте её состояние через раздел «Заказы»."
+        )
+        return await show_lead_card(update, context, lead_id=lead_id)
     from helpers import set_lead_status
     fields = {}
     if status == "contacted":
