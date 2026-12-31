@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, date
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
 
-from config import ADMIN_CHAT_ID, MENU, INSTALL_SLOT_LABELS, INSTALL_DAY_CAPACITY
+from config import ADMIN_CHAT_ID, MENU, INSTALL_SLOT_LABELS, INSTALL_DAY_CAPACITY, local_today
 from helpers import md_escape, log_action, send_menu, format_date_ddmmyyyy
 from services.calendar_svc import (
     set_calendar_busy, clear_calendar_date, list_calendar_busy,
@@ -29,7 +29,7 @@ async def calendar_home(update, context) -> int:
         await q.answer()
     log_action(update.effective_user, "открыл календарь монтажей", role="admin")
 
-    today = date.today()
+    today = local_today()
     to = today + timedelta(days=28)
     busy = list_calendar_busy(today.strftime("%Y-%m-%d"), to.strftime("%Y-%m-%d"))
     scheduled = list_scheduled_installs(today.strftime("%Y-%m-%d"), to.strftime("%Y-%m-%d"))
