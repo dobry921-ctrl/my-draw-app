@@ -3,9 +3,18 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 from typing import Any
 
 logger = logging.getLogger(__name__)
+
+# Жёсткие пределы защищают обработку проектов от чрезмерных массивов и рекурсии.
+MAX_PROJECT_DEPTH = 4
+MAX_PROJECTS = 50
+MAX_CEILINGS = 100
+MAX_POINTS_PER_CEILING = 500
+MAX_FIXTURES_PER_CEILING = 1000
+MAX_COORDINATE = 100_000.0
 
 
 def safe_float(v, default=0.0) -> float:
@@ -16,16 +25,23 @@ def safe_float(v, default=0.0) -> float:
             v = v.strip().replace(",", ".")
             if not v:
                 return float(default)
-        return float(v)
-    except (TypeError, ValueError):
+        result = float(v)
+        return result if math.isfinite(result) else float(default)
+    except (TypeError, ValueError, OverflowError):
         return float(default)
 
 
 def _point_m(p) -> dict | None:
     if isinstance(p, (list, tuple)) and len(p) >= 2:
-        return {"x": safe_float(p[0]), "y": safe_float(p[1])}
+        x, y = safe_float(p[0]), safe_float(p[1])
+        if abs(x) > MAX_COORDINATE or abs(y) > MAX_COORDINATE:
+            return None
+        return {"x": x, "y": y}
     if isinstance(p, dict):
-        return {"x": safe_float(p.get("x")), "y": safe_float(p.get("y"))}
+        x, y = safe_float(p.get("x")), safe_float(p.get("y"))
+        if abs(x) > MAX_COORDINATE or abs(y) > MAX_COORDINATE:
+            return None
+        return {"x": x, "y": y}
     return None
 
 
@@ -73,7 +89,7 @@ def _normalize_fixture(fx: dict) -> dict | None:
     if t in ("strip", "track"):
         pts_src = fx.get("pts") or fx.get("points") or []
         pts = []
-        for p in pts_src:
+        for p in (pts_src[:MAX_POINTS_PER_CEILING] if isinstance(pts_src, list) else []):
             pm = _point_m(p)
             if pm:
                 pts.append([pm["x"], pm["y"]])
@@ -93,7 +109,7 @@ def _normalize_ceiling(c: dict) -> dict | None:
         return None
     pts_raw = c.get("pts") or c.get("points") or []
     pts = []
-    for p in pts_raw:
+    for p in (pts_raw[:MAX_POINTS_PER_CEILING] if isinstance(pts_raw, list) else []):
         pm = _point_m(p)
         if pm:
             pts.append([pm["x"], pm["y"]])
@@ -114,7 +130,8 @@ def _normalize_ceiling(c: dict) -> dict | None:
     profiles = profiles[:len(pts)]
 
     fixtures = []
-    for fx in (c.get("fx") or c.get("fixtures") or []):
+    fx_raw = c.get("fx") or c.get("fixtures") or []
+    for fx in (fx_raw[:MAX_FIXTURES_PER_CEILING] if isinstance(fx_raw, list) else []):
         nf = _normalize_fixture(fx)
         if nf:
             fixtures.append(nf)
@@ -139,12 +156,15 @@ def _normalize_ceiling(c: dict) -> dict | None:
     return normalized
 
 
-def normalize_project_payload(data: Any) -> dict:
+def normalize_project_payload(data: Any, _depth: int = 0) -> dict:
     """
     Приводит любой payload к каноническому виду:
     { "type": "drawing_set", "ceilings": [ {...}, ... ] }
     или multi: { "type": "client_multi", "projects": [...] }
     """
+    if _depth > MAX_PROJECT_DEPTH:
+        return {"type": "drawing_set", "ceilings": []}
+
     if isinstance(data, str):
         try:
             data = json.loads(data)
@@ -156,11 +176,12 @@ def normalize_project_payload(data: Any) -> dict:
 
     if data.get("type") == "client_multi":
         projects = []
-        for p in (data.get("projects") or []):
+        projects_raw = data.get("projects") or []
+        for p in (projects_raw[:MAX_PROJECTS] if isinstance(projects_raw, list) else []):
             if not isinstance(p, dict):
                 continue
             inner = p.get("data") or {}
-            norm = normalize_project_payload(inner)
+            norm = normalize_project_payload(inner, _depth + 1)
             projects.append({
                 "id": p.get("id"),
                 "name": p.get("name") or "",
@@ -171,7 +192,7 @@ def normalize_project_payload(data: Any) -> dict:
 
     ceilings_raw = data.get("ceilings") or []
     ceilings = []
-    for i, c in enumerate(ceilings_raw):
+    for i, c in enumerate(ceilings_raw[:MAX_CEILINGS] if isinstance(ceilings_raw, list) else []):
         nc = _normalize_ceiling(c)
         if nc:
             if not nc.get("name"):
