@@ -127,6 +127,31 @@ class TestCalendar(unittest.TestCase):
         clear_calendar_date(ds)
         self.assertTrue(is_date_available_for_install(ds))
 
+    def test_install_slot_cannot_be_double_booked(self):
+        from db import get_conn
+        from services.calendar_svc import reserve_install_slot
+        conn = get_conn()
+        ids = []
+        try:
+            for telegram_id in (880001, 880002):
+                cur = conn.execute(
+                    "INSERT INTO leads (telegram_id, status, created_at) VALUES (?, 'accepted', ?)",
+                    (telegram_id, "2026-12-31 12:00:00"),
+                )
+                ids.append(cur.lastrowid)
+            conn.commit()
+        finally:
+            conn.close()
+
+        try:
+            self.assertTrue(reserve_install_slot(ids[0], 880001, "2027-01-05", "09:00"))
+            self.assertFalse(reserve_install_slot(ids[1], 880002, "2027-01-05", "09:00"))
+        finally:
+            conn = get_conn()
+            conn.execute("DELETE FROM leads WHERE id IN (?, ?)", ids)
+            conn.commit()
+            conn.close()
+
 
 class TestMessaging(unittest.TestCase):
     def test_templates(self):
