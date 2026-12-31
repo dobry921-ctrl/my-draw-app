@@ -228,6 +228,30 @@ class TestMessaging(unittest.TestCase):
         self.assertIsNone(second)
         release_template_send(first)
 
+    def test_stale_pending_claim_can_be_recovered_and_confirmed_claim_cannot(self):
+        from datetime import timedelta
+        from config import local_now
+        from db import get_conn
+        from services.messaging_svc import claim_template_send, confirm_template_send
+        uid = 880095
+        key = "recover_pending_claim_test"
+        first = claim_template_send(uid, key)
+        self.assertIsNotNone(first)
+        self.assertIsNone(claim_template_send(uid, key))
+        conn = get_conn()
+        stale = (local_now() - timedelta(minutes=20)).strftime("%Y-%m-%d %H:%M:%S")
+        conn.execute("UPDATE message_log SET created_at = ? WHERE id = ?", (stale, first))
+        conn.commit()
+        conn.close()
+        recovered = claim_template_send(uid, key)
+        self.assertEqual(recovered, first)
+        confirm_template_send(recovered)
+        self.assertIsNone(claim_template_send(uid, key))
+        conn = get_conn()
+        conn.execute("DELETE FROM message_log WHERE telegram_id = ? AND template_key = ?", (uid, key))
+        conn.commit()
+        conn.close()
+
     def test_templates(self):
         from services.messaging_svc import get_template, list_template_keys, template_label
         keys = list_template_keys()
