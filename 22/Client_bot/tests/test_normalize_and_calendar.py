@@ -264,6 +264,26 @@ class TestCalcLeadDeduplication(unittest.TestCase):
         from db import init_db
         init_db()
 
+    def test_repeated_visit_request_returns_existing_lead(self):
+        from helpers import create_lead_once
+        uid = 880091
+        args = dict(
+            telegram_id=uid, name="Тест", phone="+375291234567",
+            address="Минск", time_s="утро", project_json=None, kind="visit",
+        )
+        first_id, first_created = create_lead_once(**args)
+        second_id, second_created = create_lead_once(**args)
+        try:
+            self.assertTrue(first_created)
+            self.assertFalse(second_created)
+            self.assertEqual(first_id, second_id)
+        finally:
+            from db import get_conn
+            conn = get_conn()
+            conn.execute("DELETE FROM leads WHERE id = ?", (first_id,))
+            conn.commit()
+            conn.close()
+
     def test_repeated_calc_request_returns_existing_lead(self):
         from helpers import create_calc_lead_once
         uid = 880099
