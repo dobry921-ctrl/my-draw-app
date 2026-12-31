@@ -167,6 +167,13 @@ class TestCalendar(unittest.TestCase):
             conn.commit()
             conn.close()
 
+    def test_analytics_queries_use_local_cutoff_without_sql_errors(self):
+        from services.analytics_svc import conversion_stats, source_ltv
+        stats = conversion_stats(days=7)
+        self.assertEqual(stats["days"], 7)
+        self.assertIn("sum_sales", stats)
+        self.assertIsInstance(source_ltv(days=30), list)
+
     def test_stale_leads_uses_local_business_time(self):
         from datetime import timedelta
         from config import local_now
