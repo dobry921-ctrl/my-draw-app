@@ -87,7 +87,13 @@ def _is_admin_busy(date_str: str) -> bool:
 
 
 def is_date_available_for_install(date_str: str, slot: str | None = None) -> bool:
-    date_str = str(date_str)[:10]
+    try:
+        requested_date = datetime.strptime(str(date_str), "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        return False
+    date_str = requested_date.strftime("%Y-%m-%d")
+    if requested_date < local_today():
+        return False
     if _is_weekend(date_str) or _is_admin_busy(date_str):
         return False
     used, cap = count_installs_on_date(date_str), day_capacity(date_str)
@@ -107,9 +113,12 @@ def reserve_install_slot(lead_id: int, telegram_id: int, date_str: str, slot: st
     both observe the same slot as free and book it.
     """
     try:
-        normalized_date = datetime.strptime(str(date_str), "%Y-%m-%d").strftime("%Y-%m-%d")
+        requested_date = datetime.strptime(str(date_str), "%Y-%m-%d").date()
     except (TypeError, ValueError):
         return False
+    if requested_date < local_today():
+        return False
+    normalized_date = requested_date.strftime("%Y-%m-%d")
     slot_n = normalize_slot(slot)
     if slot_n not in INSTALL_SLOTS or _is_weekend(normalized_date):
         return False
