@@ -3,6 +3,7 @@ import json
 import logging
 import zlib
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from urllib.parse import urlparse, urlunparse, parse_qsl, urlencode, quote
 
 from telegram import ReplyKeyboardMarkup, KeyboardButton, WebAppInfo
@@ -16,7 +17,7 @@ from config import (
     BRAND_NAME, BRAND_PHONE, BRAND_PHONE_RAW, BRAND_SLOGAN,
     LEAD_NEW, LEAD_CONTACTED, LEAD_CALLBACK, LEAD_POSTPONED, LEAD_KP_SENT,
     LEAD_ACCEPTED, LEAD_PREPAY, LEAD_SCHEDULED, LEAD_DONE, LEAD_REJECTED,
-    LEAD_STATUS_LABELS, INSTALL_DAY_CAPACITY, RATE_SAVE_PROJECT_SEC, local_now, local_today,
+    LEAD_STATUS_LABELS, INSTALL_DAY_CAPACITY, RATE_SAVE_PROJECT_SEC, local_now, local_today, TIMEZONE,
 )
 from db import get_conn
 
@@ -323,7 +324,12 @@ def check_access(tg_id: int) -> dict:
         return {"status": "expired", "can_edit": False, "days_left": 0,
                 "is_readonly": False, "has_lead": has_lead}
     try:
-        ends = datetime.strptime(ends_raw[:19], "%Y-%m-%d %H:%M:%S")
+        # Legacy timestamps are stored as local wall time without an offset.
+        # Interpret them in the configured business timezone before comparing
+        # with the timezone-aware current time.
+        ends = datetime.strptime(ends_raw[:19], "%Y-%m-%d %H:%M:%S").replace(
+            tzinfo=ZoneInfo(TIMEZONE)
+        )
     except ValueError:
         return {"status": "expired", "can_edit": False, "days_left": 0,
                 "is_readonly": False, "has_lead": has_lead}
