@@ -1436,8 +1436,7 @@ def add_object_photo(telegram_id: int, file_id: str, file_unique_id: str = None,
         conn.execute("BEGIN IMMEDIATE")
         if max_count is not None:
             count = conn.execute(
-                "SELECT COUNT(*) FROM object_photos "
-                "WHERE telegram_id = ? AND lead_id IS NULL",
+                "SELECT COUNT(*) FROM object_photos WHERE telegram_id = ?",
                 (int(telegram_id),),
             ).fetchone()[0]
             if int(count) >= max(0, int(max_count)):
