@@ -220,6 +220,14 @@ class TestMessaging(unittest.TestCase):
         self.assertIsNone(second)
         release_template_send(first)
 
+    def test_followup_claim_prevents_duplicate_scheduler_send(self):
+        from services.messaging_svc import claim_template_send, release_template_send
+        first = claim_template_send(880096, "followup_2")
+        second = claim_template_send(880096, "followup_2")
+        self.assertIsNotNone(first)
+        self.assertIsNone(second)
+        release_template_send(first)
+
     def test_templates(self):
         from services.messaging_svc import get_template, list_template_keys, template_label
         keys = list_template_keys()
