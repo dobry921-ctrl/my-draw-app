@@ -20,7 +20,7 @@ from helpers import (
     get_available_install_dates, is_date_available_for_install,
     add_object_photo, count_object_photos, link_photos_to_lead,
 )
-from services.calendar_svc import get_available_slots
+from services.calendar_svc import get_available_slots, reserve_install_slot
 from drawing import generate_preview_from_payload
 
 logger = logging.getLogger(__name__)
@@ -616,15 +616,15 @@ async def install_slot_chosen(update, context) -> int:
         await q.message.reply_text("Заявка не найдена.")
         return MENU
 
-    if not is_date_available_for_install(date_str, slot=slot):
+    # Reserve inside one SQLite write transaction. A separate availability
+    # check followed by UPDATE allowed two clients to book the same slot.
+    if not reserve_install_slot(lead_id, q.from_user.id, date_str, slot):
         await q.message.reply_text(
-            "⚠️ Слот уже занят. Выберите другую дату/время.",
+            "⚠️ Слот уже занят или больше недоступен. Выберите другую дату/время.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("🔄 Снова", callback_data=f"client_accept_{lead_id}")],
             ]))
         return WAIT_INSTALL_DATE
-
-    set_lead_status(lead_id, LEAD_SCHEDULED, install_date=date_str, install_slot=slot)
     log_event(update.effective_user.id, "install_date_set",
               {"lead_id": lead_id, "date": date_str, "slot": slot})
 
