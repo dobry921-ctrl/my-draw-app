@@ -87,6 +87,17 @@ async def post_init(app):
     jq.run_daily(hot_clients_notify, time=dtime(hour=HOT_CLIENT_NOTIFY_HOUR, minute=0, tzinfo=tz))
     jq.run_daily(stale_leads_reminder, time=dtime(hour=LEAD_REMINDER_HOUR, minute=0, tzinfo=tz))
     jq.run_daily(before_install_reminders, time=dtime(hour=18, minute=30, tzinfo=tz))
+    # Повторные попытки после планового времени: временный сбой Telegram не
+    # должен терять напоминание до следующего дня. Сами задачи защищены claims.
+    retry_jobs = (
+        (followup_clients, "followup"),
+        (trial_expiring_reminder, "trial_expiring"),
+        (hot_clients_notify, "hot_clients"),
+        (stale_leads_reminder, "stale_leads"),
+        (before_install_reminders, "before_install"),
+    )
+    for callback, job_name in retry_jobs:
+        jq.run_repeating(callback, interval=1800, first=1800, name=f"retry_{job_name}")
     if MORNING_REPORT:
         jq.run_daily(morning_report, time=dtime(hour=9, minute=0, tzinfo=tz))
     logger.info(
