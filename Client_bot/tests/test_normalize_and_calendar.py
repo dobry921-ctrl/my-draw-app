@@ -286,8 +286,12 @@ class TestDatabaseBackup(unittest.TestCase):
                 db.restore_db_from_path(backup)
                 conn = db.get_conn()
                 value = conn.execute("SELECT value FROM sample").fetchone()[0]
+                message_columns = {
+                    row[1] for row in conn.execute("PRAGMA table_info(message_log)").fetchall()
+                }
                 conn.close()
                 self.assertEqual(value, "before")
+                self.assertIn("send_status", message_columns)
             finally:
                 db.DB_PATH, db.BACKUP_DIR = old_db_path, old_backup_dir
 
