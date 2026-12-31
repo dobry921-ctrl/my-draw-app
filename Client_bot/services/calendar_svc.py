@@ -184,7 +184,7 @@ def list_scheduled_installs(from_date: str = None, to_date: str = None) -> list:
 
 
 def today_route() -> list:
-    today = date.today().strftime("%Y-%m-%d")
+    today = local_today().strftime("%Y-%m-%d")
     rows = list_scheduled_installs(today, today)
     order = {s: i for i, s in enumerate(INSTALL_SLOTS)}
     return sorted(rows, key=lambda r: (order.get(normalize_slot(r.get("install_slot")) or "", 99), normalize_slot(r.get("install_slot")) or "", r.get("id") or 0))
