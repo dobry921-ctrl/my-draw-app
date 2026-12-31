@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 
-from config import LEAD_DONE, LEAD_SCHEDULED, LEAD_STATUS_LABELS
+from config import LEAD_DONE, LEAD_SCHEDULED, LEAD_STATUS_LABELS, local_now
 from db import get_conn
 
 logger = logging.getLogger(__name__)
@@ -93,18 +94,23 @@ def source_ltv(days: int = 90) -> list:
 
 
 def stale_leads(hours: int = 24) -> list:
+    """Возвращает зависшие заявки с учётом локального часового пояса бизнеса."""
     hours = max(1, int(hours))
-    terminal = ("done", "rejected", "scheduled")
+    terminal = (LEAD_DONE, "rejected", LEAD_SCHEDULED)
+    now = local_now()
+    cutoff = (now - timedelta(hours=hours)).strftime("%Y-%m-%d %H:%M:%S")
     conn = get_conn()
     try:
         placeholders = ",".join("?" * len(terminal))
-        rows = conn.execute(f"""SELECT id, telegram_id, name, phone, address, status,
-            created_at, status_changed_at, last_reminded_at, kind FROM leads
-            WHERE status NOT IN ({placeholders})
-            AND datetime(COALESCE(status_changed_at,created_at)) <= datetime('now', ?)
-            AND (last_reminded_at IS NULL OR datetime(last_reminded_at) <= datetime('now', ?))
-            ORDER BY COALESCE(status_changed_at,created_at) ASC LIMIT 40""",
-            [*terminal, f"-{hours} hours", f"-{hours} hours"]).fetchall()
+        rows = conn.execute(
+            f"""SELECT id, telegram_id, name, phone, address, status,
+                created_at, status_changed_at, last_reminded_at, kind FROM leads
+                WHERE status NOT IN ({placeholders})
+                AND datetime(COALESCE(status_changed_at, created_at)) <= datetime(?)
+                AND (last_reminded_at IS NULL OR datetime(last_reminded_at) <= datetime(?))
+                ORDER BY COALESCE(status_changed_at, created_at) ASC LIMIT 40""",
+            [*terminal, cutoff, cutoff],
+        ).fetchall()
         return [dict(r) for r in rows]
     finally:
         conn.close()
