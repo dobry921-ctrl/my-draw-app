@@ -32,6 +32,8 @@ jobs:
           cache-dependency-path: Client_bot/requirements.txt
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
+      - name: Verify scheduler dependency
+        run: python -c "from telegram.ext import JobQueue; JobQueue()"
       - name: Compile Python files
         run: python -m compileall -q .
       - name: Run unit tests
