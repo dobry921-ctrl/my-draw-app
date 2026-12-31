@@ -24,70 +24,114 @@ def funnel_counts() -> dict:
 
 def conversion_stats(days: int = 30) -> dict:
     days = max(1, int(days))
+    cutoff = (local_now() - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
     conn = get_conn()
     try:
         def count(sql, params):
             return conn.execute(sql, params).fetchone()[0]
-        starts = count("""SELECT COUNT(DISTINCT telegram_id) FROM events
-            WHERE event_type IN ('start','start_qr','start_link','return')
-            AND datetime(created_at) >= datetime('now', ?)""", (f"-{days} days",))
-        trials = count("""SELECT COUNT(*) FROM events WHERE event_type='trial_started'
-            AND datetime(created_at) >= datetime('now', ?)""", (f"-{days} days",))
-        projects = count("""SELECT COUNT(*) FROM events
-            WHERE event_type IN ('project_saved','project_updated')
-            AND datetime(created_at) >= datetime('now', ?)""", (f"-{days} days",))
-        leads = count("SELECT COUNT(*) FROM leads WHERE datetime(created_at) >= datetime('now', ?)", (f"-{days} days",))
-        scheduled = count("""SELECT COUNT(*) FROM leads WHERE status=?
-            AND datetime(COALESCE(status_changed_at, created_at)) >= datetime('now', ?)""", (LEAD_SCHEDULED, f"-{days} days"))
-        done = count("""SELECT COUNT(*) FROM leads WHERE status=?
-            AND datetime(COALESCE(status_changed_at, created_at)) >= datetime('now', ?)""", (LEAD_DONE, f"-{days} days"))
-        row = conn.execute("""SELECT COUNT(*) AS n, COALESCE(SUM(final_total),0) AS s,
-            COALESCE(AVG(final_total),0) AS a FROM leads WHERE status=?
-            AND final_total IS NOT NULL AND final_total>0
-            AND datetime(COALESCE(install_date,status_changed_at,created_at)) >= datetime('now', ?)""",
-            (LEAD_DONE, f"-{days} days")).fetchone()
-        sum_sales, avg_check, n_paid = float(row["s"] or 0), float(row["a"] or 0), int(row["n"] or 0)
+        starts = count(
+            "SELECT COUNT(DISTINCT telegram_id) FROM events "
+            "WHERE event_type IN ('start','start_qr','start_link','return') "
+            "AND datetime(created_at) >= datetime(?)", (cutoff,),
+        )
+        trials = count(
+            "SELECT COUNT(*) FROM events WHERE event_type='trial_started' "
+            "AND datetime(created_at) >= datetime(?)", (cutoff,),
+        )
+        projects = count(
+            "SELECT COUNT(*) FROM events "
+            "WHERE event_type IN ('project_saved','project_updated') "
+            "AND datetime(created_at) >= datetime(?)", (cutoff,),
+        )
+        leads = count(
+            "SELECT COUNT(*) FROM leads WHERE datetime(created_at) >= datetime(?)",
+            (cutoff,),
+        )
+        scheduled = count(
+            "SELECT COUNT(*) FROM leads WHERE status=? "
+            "AND datetime(COALESCE(status_changed_at, created_at)) >= datetime(?)",
+            (LEAD_SCHEDULED, cutoff),
+        )
+        done = count(
+            "SELECT COUNT(*) FROM leads WHERE status=? "
+            "AND datetime(COALESCE(status_changed_at, created_at)) >= datetime(?)",
+            (LEAD_DONE, cutoff),
+        )
+        row = conn.execute(
+            "SELECT COUNT(*) AS n, COALESCE(SUM(final_total),0) AS s, "
+            "COALESCE(AVG(final_total),0) AS a FROM leads WHERE status=? "
+            "AND final_total IS NOT NULL AND final_total>0 "
+            "AND datetime(COALESCE(install_date,status_changed_at,created_at)) >= datetime(?)",
+            (LEAD_DONE, cutoff),
+        ).fetchone()
+        sum_sales = float(row["s"] or 0)
+        avg_check = float(row["a"] or 0)
+        n_paid = int(row["n"] or 0)
     finally:
         conn.close()
     pct = lambda a, b: round(a / b * 100, 1) if b else 0.0
-    return {"days": days, "starts": int(starts or 0), "trials": int(trials or 0),
-        "projects": int(projects or 0), "leads": int(leads or 0), "scheduled": int(scheduled or 0),
-        "done": int(done or 0), "sum_sales": round(sum_sales, 2), "avg_check": round(avg_check, 2),
-        "paid_orders": n_paid, "c_start_trial": pct(int(trials or 0), int(starts or 0)),
+    return {
+        "days": days, "starts": int(starts or 0), "trials": int(trials or 0),
+        "projects": int(projects or 0), "leads": int(leads or 0),
+        "scheduled": int(scheduled or 0), "done": int(done or 0),
+        "sum_sales": round(sum_sales, 2), "avg_check": round(avg_check, 2),
+        "paid_orders": n_paid,
+        "c_start_trial": pct(int(trials or 0), int(starts or 0)),
         "c_project_lead": pct(int(leads or 0), int(projects or 0)),
         "c_lead_schedule": pct(int(scheduled or 0), int(leads or 0)),
-        "c_schedule_done": pct(int(done or 0), int(scheduled or 0))}
+        "c_schedule_done": pct(int(done or 0), int(scheduled or 0)),
+    }
 
 
 def source_ltv(days: int = 90) -> list:
     days = max(1, int(days))
+    cutoff = (local_now() - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
     conn = get_conn()
     try:
         clients = {}
-        for r in conn.execute("""SELECT source, source_type, COUNT(*) AS c FROM clients
-            WHERE datetime(first_seen_at) >= datetime('now', ?) GROUP BY source, source_type""", (f"-{days} days",)).fetchall():
+        rows = conn.execute(
+            "SELECT source, source_type, COUNT(*) AS c FROM clients "
+            "WHERE datetime(first_seen_at) >= datetime(?) GROUP BY source, source_type",
+            (cutoff,),
+        ).fetchall()
+        for r in rows:
             src = r["source"] or "direct"
-            clients[src] = {"source": src, "source_type": r["source_type"] or "direct",
-                "clients": int(r["c"]), "leads": 0, "done": 0, "revenue": 0.0}
-        for r in conn.execute("""SELECT COALESCE(source,'direct') AS src, COUNT(*) AS c FROM leads
-            WHERE datetime(created_at) >= datetime('now', ?) GROUP BY src""", (f"-{days} days",)).fetchall():
+            clients[src] = {
+                "source": src, "source_type": r["source_type"] or "direct",
+                "clients": int(r["c"]), "leads": 0, "done": 0, "revenue": 0.0,
+            }
+        rows = conn.execute(
+            "SELECT COALESCE(source,'direct') AS src, COUNT(*) AS c FROM leads "
+            "WHERE datetime(created_at) >= datetime(?) GROUP BY src",
+            (cutoff,),
+        ).fetchall()
+        for r in rows:
             src = r["src"] or "direct"
-            clients.setdefault(src, {"source": src, "source_type": "direct", "clients": 0,
-                "leads": 0, "done": 0, "revenue": 0.0})["leads"] = int(r["c"])
-        for r in conn.execute("""SELECT COALESCE(source,'direct') AS src, COUNT(*) AS c,
-            COALESCE(SUM(final_total),0) AS rev FROM leads WHERE status=?
-            AND datetime(COALESCE(install_date,status_changed_at,created_at)) >= datetime('now', ?)
-            GROUP BY src""", (LEAD_DONE, f"-{days} days")).fetchall():
+            clients.setdefault(src, {
+                "source": src, "source_type": "direct", "clients": 0,
+                "leads": 0, "done": 0, "revenue": 0.0,
+            })["leads"] = int(r["c"])
+        rows = conn.execute(
+            "SELECT COALESCE(source,'direct') AS src, COUNT(*) AS c, "
+            "COALESCE(SUM(final_total),0) AS rev FROM leads WHERE status=? "
+            "AND datetime(COALESCE(install_date,status_changed_at,created_at)) >= datetime(?) "
+            "GROUP BY src",
+            (LEAD_DONE, cutoff),
+        ).fetchall()
+        for r in rows:
             src = r["src"] or "direct"
-            item = clients.setdefault(src, {"source": src, "source_type": "direct", "clients": 0,
-                "leads": 0, "done": 0, "revenue": 0.0})
-            item["done"], item["revenue"] = int(r["c"]), float(r["rev"] or 0)
+            item = clients.setdefault(src, {
+                "source": src, "source_type": "direct", "clients": 0,
+                "leads": 0, "done": 0, "revenue": 0.0,
+            })
+            item["done"] = int(r["c"])
+            item["revenue"] = float(r["rev"] or 0)
         result = []
-        for v in clients.values():
-            n = v["clients"]
-            v["ltv"] = round(v["revenue"] / n, 2) if n else 0.0
-            v["revenue"] = round(v["revenue"], 2)
-            result.append(v)
+        for value in clients.values():
+            n = value["clients"]
+            value["ltv"] = round(value["revenue"] / n, 2) if n else 0.0
+            value["revenue"] = round(value["revenue"], 2)
+            result.append(value)
         return sorted(result, key=lambda x: (-x["revenue"], -x["clients"]))
     finally:
         conn.close()
