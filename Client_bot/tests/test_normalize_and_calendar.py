@@ -153,6 +153,34 @@ class TestCalendar(unittest.TestCase):
             conn.close()
 
 
+class TestCalcLeadDeduplication(unittest.TestCase):
+    def test_repeated_calc_request_returns_existing_lead(self):
+        from helpers import create_calc_lead_once
+        uid = 880099
+        comment = "project_id=12345"
+        project = '{"type":"drawing_set","ceilings":[]}'
+
+        first_id, first_created = create_calc_lead_once(
+            uid, "Тест", "не указан", "не указан", "расчёт по 3D",
+            comment=comment, project_json=project,
+        )
+        second_id, second_created = create_calc_lead_once(
+            uid, "Тест", "не указан", "не указан", "расчёт по 3D",
+            comment=comment, project_json=project,
+        )
+        self.assertTrue(first_created)
+        self.assertFalse(second_created)
+        self.assertEqual(first_id, second_id)
+
+        from db import get_conn
+        conn = get_conn()
+        try:
+            conn.execute("DELETE FROM leads WHERE id = ?", (first_id,))
+            conn.commit()
+        finally:
+            conn.close()
+
+
 class TestMessaging(unittest.TestCase):
     def test_templates(self):
         from services.messaging_svc import get_template, list_template_keys, template_label
