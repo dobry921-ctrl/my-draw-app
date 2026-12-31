@@ -224,6 +224,16 @@ async def kp_send_to_client(update, context) -> int:
                 confirm_template_send(claim_id)
             except Exception:
                 logger.exception("kp_send uncertain claim confirmation %s", lead_id)
+        # Если Telegram принял документ, кнопки на нём уже доступны клиенту.
+        # Сохраняем статус и fingerprint, чтобы клиент мог подтвердить КП.
+        try:
+            from helpers import set_lead_status
+            set_lead_status(lead_id, LEAD_KP_SENT,
+                            kp_sent_at=now_str(), final_total=calc_sale["total"])
+            state["sent_fingerprint"] = fingerprint
+            _save_state(lead_id, state)
+        except Exception:
+            logger.exception("kp_send uncertain status persistence %s", lead_id)
         logger.exception("kp_send network result is uncertain: %s", e)
         await q.message.reply_text(
             "⚠️ Telegram не подтвердил результат отправки. КП могло дойти клиенту. "
