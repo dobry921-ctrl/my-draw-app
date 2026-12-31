@@ -181,21 +181,33 @@ async def trial_expiring_reminder(context):
     finally:
         conn.close()
 
+    from services.messaging_svc import claim_template_send, release_template_send
     kb = InlineKeyboardMarkup([
         [InlineKeyboardButton("📞 Вызвать мастера", callback_data="lead_start_visit")],
         [InlineKeyboardButton("🎨 Открыть конструктор", callback_data="client_start")],
     ])
+    reminder_key = f"trial_expiring_{tomorrow}"
     for r in rows:
+        uid = int(r["telegram_id"])
+        claim_id = None
         try:
+            claim_id = claim_template_send(uid, reminder_key)
+            if claim_id is None:
+                continue
             await context.bot.send_message(
-                r["telegram_id"],
+                uid,
                 "⏳ Завтра заканчивается бесплатный доступ к конструктору.\n\n"
                 "Успейте посмотреть свой проект в 3D ещё раз "
                 "или сразу вызовите мастера на замер.",
                 reply_markup=kb,
             )
         except Exception as e:
-            logger.warning("trial expiring %s: %s", r["telegram_id"], e)
+            if claim_id is not None:
+                try:
+                    release_template_send(claim_id)
+                except Exception:
+                    logger.exception("trial reminder claim cleanup %s", uid)
+            logger.warning("trial expiring %s: %s", uid, e)
 
 
 async def morning_report(context):
