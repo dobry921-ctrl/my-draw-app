@@ -84,7 +84,7 @@ async def calendar_route_today(update, context) -> int:
     q = update.callback_query
     await q.answer()
     route = today_route()
-    today = date.today().strftime("%d.%m.%Y")
+    today = local_today().strftime("%d.%m.%Y")
     if not route:
         text = f"🚚 *Маршрут на {today}*\n\n_Нет назначенных монтажей._"
     else:
@@ -112,7 +112,7 @@ async def calendar_overview(update, context) -> int:
         return MENU
     q = update.callback_query
     await q.answer()
-    today = date.today()
+    today = local_today()
     weekdays_ru = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
     lines = ["📋 *Ближайшие 14 дней*", ""]
     for i in range(14):
@@ -140,7 +140,7 @@ async def calendar_overview(update, context) -> int:
 
 
 def _date_pick_kb(prefix: str, days: int = 21):
-    today = date.today()
+    today = local_today()
     weekdays_ru = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
     rows = []
     for i in range(days):
