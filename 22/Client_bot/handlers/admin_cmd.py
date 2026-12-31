@@ -796,6 +796,10 @@ async def receive_db_upload(update, context) -> int:
         tmp = os.path.join(BACKUP_DIR, f"_upload_{doc.file_id[:16]}.db")
         tg_file = await context.bot.get_file(doc.file_id)
         await tg_file.download_to_drive(tmp)
+        # Telegram metadata is not a security boundary: verify actual bytes too.
+        actual_size = os.path.getsize(tmp)
+        if actual_size <= 0 or actual_size > max_size:
+            raise ValueError("Размер загруженной базы должен быть от 1 байта до 20 МБ")
         restore_db_from_path(tmp)
         log_action(update.effective_user, f"восстановил БД из {name}", role="admin")
         await update.message.reply_text(
