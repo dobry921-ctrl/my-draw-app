@@ -865,23 +865,25 @@ async def receive_object_photo(update, context) -> int:
     """Приём фото от клиента."""
     uid = update.effective_user.id
     msg = update.message
-    if not msg or not msg.photo:
-        await msg.reply_text("Пришлите фото (изображение), или нажмите «Готово».")
+    if not msg:
         return WAIT_OBJECT_PHOTO
-    n = count_object_photos(telegram_id=uid)
-    if n >= MAX_OBJECT_PHOTOS:
-        await msg.reply_text(
-            f"Достигнут лимит ({MAX_OBJECT_PHOTOS} фото). "
-            "Нажмите «Готово» или удалите лишние через мастера.")
+    if not msg.photo:
+        await msg.reply_text("Пришлите фото (изображение), или нажмите «Готово».")
         return WAIT_OBJECT_PHOTO
     photo = msg.photo[-1]  # largest
     caption = (msg.caption or "")[:500]
-    add_object_photo(
+    saved_id = add_object_photo(
         telegram_id=uid,
         file_id=photo.file_id,
         file_unique_id=getattr(photo, "file_unique_id", None),
         caption=caption,
+        max_count=MAX_OBJECT_PHOTOS,
     )
+    if saved_id is None:
+        await msg.reply_text(
+            f"Достигнут лимит ({MAX_OBJECT_PHOTOS} фото). "
+            "Нажмите «Готово» или удалите лишние через мастера.")
+        return WAIT_OBJECT_PHOTO
     n2 = count_object_photos(telegram_id=uid)
     await msg.reply_text(
         f"✅ Фото сохранено ({n2}/{MAX_OBJECT_PHOTOS}). "
