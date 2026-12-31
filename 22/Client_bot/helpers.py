@@ -1425,18 +1425,36 @@ def append_lead_note(lead_id: int, note: str, author: str = "admin") -> bool:
 # ======================== ФОТО ОБЪЕКТА ========================
 
 def add_object_photo(telegram_id: int, file_id: str, file_unique_id: str = None,
-                     caption: str = None, lead_id: int = None) -> int:
+                     caption: str = None, lead_id: int = None,
+                     max_count: int = None) -> int | None:
+    """Сохраняет фото; max_count проверяется атомарно при конкурентных загрузках."""
+    file_id = (file_id or "").strip()
+    if not file_id:
+        raise ValueError("Не указан Telegram file_id фотографии")
     conn = get_conn()
     try:
+        conn.execute("BEGIN IMMEDIATE")
+        if max_count is not None:
+            count = conn.execute(
+                "SELECT COUNT(*) FROM object_photos "
+                "WHERE telegram_id = ? AND lead_id IS NULL",
+                (int(telegram_id),),
+            ).fetchone()[0]
+            if int(count) >= max(0, int(max_count)):
+                conn.rollback()
+                return None
         cur = conn.execute(
             """INSERT INTO object_photos
                (telegram_id, lead_id, file_id, file_unique_id, caption, created_at)
                VALUES (?,?,?,?,?,?)""",
             (int(telegram_id), lead_id, file_id, file_unique_id,
              (caption or "")[:500], now_str()))
-        pid = cur.lastrowid
+        pid = int(cur.lastrowid)
         conn.commit()
         return pid
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
 
