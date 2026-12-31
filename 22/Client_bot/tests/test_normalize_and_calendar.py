@@ -335,6 +335,32 @@ class TestProjectMetadataSync(unittest.TestCase):
             conn.close()
 
 
+class TestObjectPhotoLimit(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from db import init_db
+        init_db()
+
+    def test_photo_limit_is_enforced_atomically(self):
+        from helpers import add_object_photo, count_object_photos
+        from db import get_conn
+
+        uid = 880084
+        try:
+            first = add_object_photo(uid, "test-file-1", max_count=2)
+            second = add_object_photo(uid, "test-file-2", max_count=2)
+            third = add_object_photo(uid, "test-file-3", max_count=2)
+            self.assertIsNotNone(first)
+            self.assertIsNotNone(second)
+            self.assertIsNone(third)
+            self.assertEqual(count_object_photos(telegram_id=uid), 2)
+        finally:
+            conn = get_conn()
+            conn.execute("DELETE FROM object_photos WHERE telegram_id = ?", (uid,))
+            conn.commit()
+            conn.close()
+
+
 class TestCalcLeadDeduplication(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
