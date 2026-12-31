@@ -4,9 +4,7 @@ import os
 import shutil
 from pathlib import Path
 from datetime import datetime
-from config import local_now
-
-from config import DB_PATH, BACKUP_DIR
+from config import DB_PATH, BACKUP_DIR, local_now
 
 logger = logging.getLogger(__name__)
 
