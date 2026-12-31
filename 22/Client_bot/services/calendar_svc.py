@@ -158,7 +158,7 @@ def reserve_install_slot(lead_id: int, telegram_id: int, date_str: str, slot: st
         cur = conn.execute(
             """UPDATE leads
                SET status = ?, install_date = ?, install_slot = ?, status_changed_at = ?
-               WHERE id = ? AND telegram_id = ? AND status IN ('accepted', 'scheduled')""",
+               WHERE id = ? AND telegram_id = ? AND status = 'accepted'""",
             (LEAD_SCHEDULED, normalized_date, slot_n, _now_str(),
              int(lead_id), int(telegram_id)),
         )
