@@ -1721,15 +1721,23 @@
         function toWorld(sx, sy) { return { x: (sx - camera.x) / camera.zoom, y: (sy - camera.y) / camera.zoom }; }
         function toScreen(wx, wy) { return { x: wx * camera.zoom + camera.x, y: wy * camera.zoom + camera.y }; }
 
-        // Native touch fallback for Telegram WebView.
-        // Some WebViews deliver pointerup inconsistently after pointer capture.
-        // On real touch input, place strip/track vertices from touchend directly.
+        // Native touch handling for mobile browsers and Telegram WebView.
+        // Listen on window in capture phase: pointer capture and WebView retargeting
+        // can otherwise make touchend miss the canvas listener.
         let nativeTouchStart = null;
         let nativeTouchMulti = false;
         let nativeTouchPending = false;
         let nativeTouchStartedOnFixture = false;
 
-        canvas.addEventListener('touchstart', function(e) {
+        window.addEventListener('touchstart', function(e) {
+            const target = e.target;
+            if (!(target === canvas || canvas.contains(target))) {
+                nativeTouchPending = false;
+                nativeTouchStart = null;
+                nativeTouchMulti = false;
+                nativeTouchStartedOnFixture = false;
+                return;
+            }
             if (e.touches.length > 1) {
                 nativeTouchMulti = true;
                 nativeTouchPending = true;
@@ -1748,7 +1756,7 @@
             }
         }, { capture: true, passive: true });
 
-        canvas.addEventListener('touchend', function(e) {
+        window.addEventListener('touchend', function(e) {
             if (!nativeTouchPending) return;
             const start = nativeTouchStart;
             const wasMulti = nativeTouchMulti || e.touches.length > 0;
@@ -1760,17 +1768,37 @@
             if (!start || wasMulti || onFixture || e.changedTouches.length !== 1) return;
             const t = e.changedTouches[0];
             if (Math.hypot(t.clientX - start.x, t.clientY - start.y) > 18) return;
-            if (state !== 'INSTALL' || installMode !== 'lighting' || lightingSub !== 'strip') return;
             const rect = canvas.getBoundingClientRect();
+            const insideCanvas = t.clientX >= rect.left && t.clientX <= rect.right &&
+                t.clientY >= rect.top && t.clientY <= rect.bottom;
+            if (!insideCanvas || state !== 'INSTALL' || installMode !== 'lighting' || lightingSub !== 'strip') return;
+
+            // Clear stale pointer state before placing the vertex. Some Telegram
+            // WebViews deliver touchend but leave the corresponding pointer active.
+            activePointers = [];
+            activeGesture = null;
+            lastPanPos = null;
+            isDragging = false;
+            activeDragPointerId = null;
+            dragFixture = null;
+            lockScrollForDrag(false);
+
             handleCanvasTap(toWorld(t.clientX - rect.left, t.clientY - rect.top));
             e.preventDefault();
         }, { capture: true, passive: false });
 
-        canvas.addEventListener('touchcancel', function() {
+        window.addEventListener('touchcancel', function() {
             nativeTouchPending = false;
             nativeTouchStart = null;
             nativeTouchMulti = false;
             nativeTouchStartedOnFixture = false;
+            activePointers = [];
+            activeGesture = null;
+            lastPanPos = null;
+            isDragging = false;
+            activeDragPointerId = null;
+            dragFixture = null;
+            lockScrollForDrag(false);
         }, { capture: true, passive: true });
 
         // --- Pointer / zoom / drag fixtures ---
