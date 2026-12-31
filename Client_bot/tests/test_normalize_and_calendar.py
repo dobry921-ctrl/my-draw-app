@@ -94,6 +94,15 @@ class TestNormalize(unittest.TestCase):
         self.assertTrue(preview.getvalue().startswith(b"\x89PNG\r\n\x1a\n"))
 
 
+class TestTimezone(unittest.TestCase):
+    def test_local_clock_is_timezone_aware(self):
+        from config import TIMEZONE, local_now, local_today
+        now = local_now()
+        self.assertIsNotNone(now.tzinfo)
+        self.assertEqual(now.tzinfo.key, TIMEZONE)
+        self.assertEqual(local_today(), now.date())
+
+
 class TestCalendar(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
