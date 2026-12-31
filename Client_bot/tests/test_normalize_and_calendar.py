@@ -249,7 +249,7 @@ class TestCalendar(unittest.TestCase):
         try:
             self.assertTrue(reserve_install_slot(ids[0], 880001, "2027-01-05", "09:00"))
             # A stale callback must not move a lead that is already scheduled.
-            self.assertFalse(reserve_install_slot(ids[0], 880001, "2027-01-06", "10:00"))
+            self.assertFalse(reserve_install_slot(ids[0], 880001, "2027-01-06", "14:00"))
             self.assertFalse(reserve_install_slot(ids[1], 880002, "2027-01-05", "09:00"))
         finally:
             conn = get_conn()
