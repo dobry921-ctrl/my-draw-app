@@ -1508,6 +1508,9 @@ def find_hot_clients(min_projects: int = 2, days_since_notify: int = 3) -> list:
     Клиенты с project_count >= min_projects, без заявки (lead_at IS NULL),
     не уведомлялись последние days_since_notify дней.
     """
+    now = local_now()
+    notify_cutoff = (now - timedelta(days=max(0, int(days_since_notify)))).strftime("%Y-%m-%d %H:%M:%S")
+    seen_cutoff = (now - timedelta(days=60)).strftime("%Y-%m-%d %H:%M:%S")
     conn = get_conn()
     try:
         rows = conn.execute("""
@@ -1523,12 +1526,11 @@ def find_hot_clients(min_projects: int = 2, days_since_notify: int = 3) -> list:
                 OR (SELECT COUNT(*) FROM client_projects p
                     WHERE p.telegram_id = c.telegram_id) >= ?
               )
-              AND (c.hot_notified_at IS NULL
-                   OR datetime(c.hot_notified_at) <= datetime('now', ?))
-              AND datetime(c.last_seen_at) >= datetime('now', '-60 days')
+              AND (c.hot_notified_at IS NULL OR datetime(c.hot_notified_at) <= datetime(?))
+              AND datetime(c.last_seen_at) >= datetime(?)
             ORDER BY projects_n DESC, c.last_seen_at DESC
             LIMIT 30
-        """, (min_projects, min_projects, f"-{days_since_notify} days")).fetchall()
+        """, (min_projects, min_projects, notify_cutoff, seen_cutoff)).fetchall()
         return [dict(r) for r in rows]
     finally:
         conn.close()
