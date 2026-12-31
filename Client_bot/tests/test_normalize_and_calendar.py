@@ -70,5 +70,34 @@ class TestMessaging(unittest.TestCase):
         self.assertIn("монтаж", template_label("before_install").lower() or "монтаж")
 
 
+class TestDatabaseBackup(unittest.TestCase):
+    def test_backup_and_restore(self):
+        import db
+        old_db_path, old_backup_dir = db.DB_PATH, db.BACKUP_DIR
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                db.DB_PATH = os.path.join(tmp, "data", "bot.db")
+                db.BACKUP_DIR = os.path.join(tmp, "backups")
+                conn = db.get_conn()
+                conn.execute("CREATE TABLE sample (value TEXT)")
+                conn.execute("INSERT INTO sample(value) VALUES ('before')")
+                conn.commit()
+                conn.close()
+
+                backup = db.backup_db("unit_test")
+                conn = db.get_conn()
+                conn.execute("UPDATE sample SET value='after'")
+                conn.commit()
+                conn.close()
+
+                db.restore_db_from_path(backup)
+                conn = db.get_conn()
+                value = conn.execute("SELECT value FROM sample").fetchone()[0]
+                conn.close()
+                self.assertEqual(value, "before")
+            finally:
+                db.DB_PATH, db.BACKUP_DIR = old_db_path, old_backup_dir
+
+
 if __name__ == "__main__":
     unittest.main()
