@@ -1751,8 +1751,7 @@
                 nativeTouchPending = true;
                 nativeTouchMulti = false;
                 nativeTouchStartedOnFixture = state === 'INSTALL' &&
-                    installMode === 'lighting' && lightingSub === 'strip' &&
-                    !!hitTestFixture(p);
+                    installMode === 'lighting' && !!hitTestFixture(p);
             }
         }, { capture: true, passive: true });
 
@@ -1771,9 +1770,9 @@
             const rect = canvas.getBoundingClientRect();
             const insideCanvas = t.clientX >= rect.left && t.clientX <= rect.right &&
                 t.clientY >= rect.top && t.clientY <= rect.bottom;
-            if (!insideCanvas || state !== 'INSTALL' || installMode !== 'lighting' || lightingSub !== 'strip') return;
+            if (!insideCanvas) return;
 
-            // Clear stale pointer state before placing the vertex. Some Telegram
+            // Clear stale pointer state before placing the tap. Some Telegram
             // WebViews deliver touchend but leave the corresponding pointer active.
             activePointers = [];
             activeGesture = null;
