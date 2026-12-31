@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-from config import TIMEZONE, FOLLOWUP_MAX, HOT_CLIENT_MIN_PROJECTS
+from config import TIMEZONE, FOLLOWUP_MAX, HOT_CLIENT_MIN_PROJECTS, local_now, local_today
 from db import get_conn, backup_db
 from helpers import (
     update_client, log_event, notify_admin, md_escape, now_str,
@@ -165,7 +165,7 @@ async def followup_clients(context):
 
 
 async def trial_expiring_reminder(context):
-    tomorrow = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
+    tomorrow = (local_now() + timedelta(days=1)).strftime("%Y-%m-%d")
     conn = get_conn()
     try:
         rows = conn.execute("""
@@ -292,7 +292,7 @@ async def before_install_reminders(context):
     from config import LEAD_SCHEDULED, INSTALL_SLOT_LABELS
     from services.messaging_svc import get_template, log_template_send
     from db import get_conn
-    tomorrow = (date.today() + timedelta(days=1)).strftime("%Y-%m-%d")
+    tomorrow = (local_today() + timedelta(days=1)).strftime("%Y-%m-%d")
     conn = get_conn()
     try:
         rows = conn.execute(
