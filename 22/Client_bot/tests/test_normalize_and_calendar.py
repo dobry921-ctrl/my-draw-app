@@ -288,6 +288,7 @@ class TestProjectMetadataSync(unittest.TestCase):
     def test_editing_older_project_keeps_latest_legacy_snapshot(self):
         from db import get_conn
         from helpers import add_client_project, update_client_project_json, delete_client_project
+        from project_normalize import normalize_project_json_str
 
         uid = 880083
         first_json = '{"type":"drawing_set","ceilings":[{"name":"First","points":[{"x":0,"y":0},{"x":2,"y":0},{"x":2,"y":2}]}]}'
@@ -313,7 +314,7 @@ class TestProjectMetadataSync(unittest.TestCase):
                 "SELECT project_json, project_count FROM clients WHERE telegram_id = ?",
                 (uid,),
             ).fetchone()
-            self.assertEqual(client["project_json"], second_json)
+            self.assertEqual(client["project_json"], normalize_project_json_str(second_json))
             self.assertEqual(client["project_count"], 2)
             conn.close()
 
@@ -323,7 +324,7 @@ class TestProjectMetadataSync(unittest.TestCase):
                 "SELECT project_json, project_count FROM clients WHERE telegram_id = ?",
                 (uid,),
             ).fetchone()
-            self.assertEqual(client["project_json"], edited_json)
+            self.assertEqual(client["project_json"], normalize_project_json_str(edited_json))
             self.assertEqual(client["project_count"], 1)
             conn.close()
         finally:
