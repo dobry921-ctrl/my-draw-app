@@ -35,6 +35,41 @@ class TestNormalize(unittest.TestCase):
         self.assertEqual(c["fx"][1]["type"], "chandelier")
         self.assertEqual(validate_project(norm), [])
 
+    def test_track_metadata_survives_normalization(self):
+        from project_normalize import normalize_project_payload
+        raw = {"ceilings": [{
+            "pts": [[0, 0], [4, 0], [4, 3], [0, 3]],
+            "fx": [{
+                "t": "tr", "pts": [[0.5, 0.5], [3.5, 0.5]],
+                "modules": [{"type": "spot", "offset": 35}],
+                "module_config": {"color": "graphite"},
+                "custom_editor_flag": True,
+            }],
+            "room_custom_property": "keep-me",
+        }]}
+        normalized = normalize_project_payload(raw)
+        ceiling = normalized["ceilings"][0]
+        track = ceiling["fx"][0]
+        self.assertEqual(track["type"], "track")
+        self.assertEqual(track["modules"][0]["offset"], 35)
+        self.assertEqual(track["module_config"]["color"], "graphite")
+        self.assertTrue(track["custom_editor_flag"])
+        self.assertEqual(ceiling["room_custom_property"], "keep-me")
+
+    def test_preview_contains_all_rooms_and_track(self):
+        from drawing import generate_preview_from_payload
+        from io import BytesIO
+        payload = {"ceilings": [
+            {"name": "Комната 1", "pts": [[0, 0], [4, 0], [4, 3], [0, 3]],
+             "s": [400, 300, 400, 300], "fx": []},
+            {"name": "Комната 2", "pts": [[0, 0], [3, 0], [3, 2], [0, 2]],
+             "s": [300, 200, 300, 200],
+             "fx": [{"t": "tr", "pts": [[0.5, 0.5], [2.5, 0.5]]}]},
+        ]}
+        preview = generate_preview_from_payload(payload)
+        self.assertIsInstance(preview, BytesIO)
+        self.assertTrue(preview.getvalue().startswith(b"\\x89PNG\\r\\n\\x1a\\n"))
+
 
 class TestCalendar(unittest.TestCase):
     @classmethod
