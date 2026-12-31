@@ -44,10 +44,13 @@ def _normalize_fixture(fx: dict) -> dict | None:
     }
     t = mapping.get(t_raw, t_raw or "spot")
 
-    base = {"type": t, "t": {
+    # Preserve WebApp fields such as track modules and future fixture properties.
+    # Canonical fields below take precedence over aliases.
+    base = dict(fx)
+    base.update({"type": t, "t": {
         "spot": "s", "light_point": "t", "chandelier": "c",
         "cornice": "k", "strip": "p", "track": "tr",
-    }.get(t, "s")}
+    }.get(t, "s")})
 
     if t in ("spot", "light_point", "chandelier"):
         base["x"] = safe_float(fx.get("x"))
@@ -121,7 +124,9 @@ def _normalize_ceiling(c: dict) -> dict | None:
     color = c.get("col") or c.get("color") or c.get("material_color") or "Белый"
     diagonals = c.get("d") or c.get("diagonals") or []
 
-    return {
+    # Preserve extra room properties introduced by newer editor versions.
+    normalized = dict(c)
+    normalized.update({
         "pts": pts,
         "s": sides,
         "pr": profiles,
@@ -130,7 +135,8 @@ def _normalize_ceiling(c: dict) -> dict | None:
         "col": color,
         "d": diagonals,
         "name": name,
-    }
+    })
+    return normalized
 
 
 def normalize_project_payload(data: Any) -> dict:
