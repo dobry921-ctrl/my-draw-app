@@ -175,6 +175,7 @@ async def kp_send_to_client(update, context) -> int:
 
     from services.messaging_svc import claim_template_send, confirm_template_send, release_template_send
     claim_id = None
+    sent_to_telegram = False
     try:
         pdf = generate_kp_pdf(lead, calc_sale)
         claim_id = claim_template_send(int(tg_id), f"kp_{fingerprint[:61]}", lead_id=lead_id)
@@ -202,6 +203,7 @@ async def kp_send_to_client(update, context) -> int:
             parse_mode=ParseMode.MARKDOWN,
             reply_markup=kb,
         )
+        sent_to_telegram = True
         confirm_template_send(claim_id)
         from helpers import set_lead_status
         set_lead_status(lead_id, LEAD_KP_SENT,
@@ -229,7 +231,7 @@ async def kp_send_to_client(update, context) -> int:
         )
         return MENU
     except Exception as e:
-        if claim_id is not None:
+        if claim_id is not None and not sent_to_telegram:
             try:
                 release_template_send(claim_id)
             except Exception:
