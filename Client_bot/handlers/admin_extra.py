@@ -273,7 +273,14 @@ async def prepay_save(update, context) -> int:
         await update.message.reply_text("Введите число:")
         context.user_data["prepay_lead_id"] = lead_id
         return WAIT_PREPAY_AMOUNT
-    mark_prepay(lead_id, amount)
+    if not mark_prepay(lead_id, amount):
+        await update.message.reply_text(
+            "❌ Не удалось зафиксировать предоплату. Сумма должна быть положительной, "
+            "не превышать сумму КП, а заявка должна существовать."
+        )
+        context.user_data["prepay_lead_id"] = lead_id
+        context.user_data["state"] = WAIT_PREPAY_AMOUNT
+        return WAIT_PREPAY_AMOUNT
     log_action(update.effective_user, f"предоплата {amount} по #{lead_id}", role="admin")
     await update.message.reply_text(
         f"✅ Предоплата *{fmt_money(amount)} BYN* зафиксирована. "
