@@ -8,7 +8,7 @@ from telegram.ext import ContextTypes
 
 from config import (
     ADMIN_CHAT_ID, TIMEZONE, MENU, LEAD_SCHEDULED, LEAD_DONE, LEAD_NEW,
-    LEAD_CONTACTED, LEAD_POSTPONED, LEAD_STATUS_LABELS, WAIT_LEAD_NOTES,
+    LEAD_CONTACTED, LEAD_POSTPONED, LEAD_STATUS_LABELS, WAIT_LEAD_NOTES, local_now,
 )
 from db import get_conn, backup_db, list_backups, restore_db_from_path
 from helpers import (
@@ -389,7 +389,7 @@ async def cb_export(update, context):
         except Exception as be:
             logger.warning("backup before export: %s", be)
         buf = export_all()
-        fname = f"apex_export_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
+        fname = f"apex_export_{local_now().strftime('%Y%m%d_%H%M')}.xlsx"
         await update.callback_query.message.reply_document(
             document=InputFile(buf, filename=fname),
             caption="📥 Экспорт: клиенты, заявки, аналитика, прайс, маржа по месяцам, заказы")
