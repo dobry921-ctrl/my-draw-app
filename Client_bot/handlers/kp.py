@@ -1,3 +1,4 @@
+import hashlib
 import json
 import logging
 
@@ -5,7 +6,7 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, InputFi
 from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
-from config import ADMIN_CHAT_ID, MENU, WAIT_KP_DISCOUNT, BRAND_NAME
+from config import ADMIN_CHAT_ID, MENU, WAIT_KP_DISCOUNT, BRAND_NAME, LEAD_KP_SENT
 from helpers import (
     md_escape, log_action, send_menu, fmt_money, now_str,
     get_lead, update_lead, calculate_project_cost, format_kp_text,
@@ -25,7 +26,7 @@ def _load_state(lead):
         if raw:
             d = json.loads(raw)
             if isinstance(d, dict) and "discount_pct" in d:
-                return {"discount_pct": float(d.get("discount_pct") or 0)}
+                return {"discount_pct": float(d.get("discount_pct") or 0), "sent_fingerprint": d.get("sent_fingerprint")}
     except Exception:
         pass
     return {"discount_pct": 0.0}
@@ -158,6 +159,19 @@ async def kp_send_to_client(update, context) -> int:
     state = _load_state(lead)
     calc_sale = calculate_project_cost(lead.get("project_json") or "",
                                        discount_pct=state["discount_pct"], mode="sale")
+    fingerprint_source = json.dumps(
+        {"project_json": lead.get("project_json") or "",
+         "discount_pct": state.get("discount_pct") or 0,
+         "total": calc_sale.get("total")},
+        ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+    )
+    fingerprint = hashlib.sha256(fingerprint_source.encode("utf-8")).hexdigest()
+    if lead.get("status") == LEAD_KP_SENT and state.get("sent_fingerprint") == fingerprint:
+        await q.message.reply_text(
+            f"ℹ️ КП по заявке #{lead_id} с этими же данными уже отправлено. Повторную отправку не выполняю."
+        )
+        return MENU
+
     try:
         pdf = generate_kp_pdf(lead, calc_sale)
         fname = f"KP_{BRAND_NAME}.pdf"
@@ -182,6 +196,8 @@ async def kp_send_to_client(update, context) -> int:
         from config import LEAD_KP_SENT
         set_lead_status(lead_id, LEAD_KP_SENT,
                         kp_sent_at=now_str(), final_total=calc_sale["total"])
+        state["sent_fingerprint"] = fingerprint
+        _save_state(lead_id, state)
         log_action(update.effective_user, f"отправил КП клиенту #{lead_id}", role="admin")
         await q.message.reply_text(
             f"✅ КП отправлено клиенту (`{tg_id}`).\n"
