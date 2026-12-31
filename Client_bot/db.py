@@ -327,7 +327,7 @@ def _validate_application_db(path: str) -> None:
     finally:
         conn.close()
 
-def backup_db(reason: str = "manual") -> str:
+def backup_db(reason: str = "manual", preserve_path: str | None = None) -> str:
     """Создаёт согласованную резервную копию, включая данные из WAL."""
     os.makedirs(BACKUP_DIR, exist_ok=True)
     ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
@@ -359,9 +359,16 @@ def backup_db(reason: str = "manual") -> str:
 
     logger.info("DB backup: %s (%s)", dest, reason)
     try:
-        files = sorted([f for f in os.listdir(BACKUP_DIR) if f.endswith(".db")], reverse=True)
+        files = sorted([
+            f for f in os.listdir(BACKUP_DIR)
+            if f.startswith("client_bot_") and f.endswith(".db")
+        ], reverse=True)
+        preserved = os.path.abspath(preserve_path) if preserve_path else None
         for old in files[30:]:
-            os.remove(os.path.join(BACKUP_DIR, old))
+            old_path = os.path.abspath(os.path.join(BACKUP_DIR, old))
+            if old_path == preserved:
+                continue
+            os.remove(old_path)
     except Exception as e:
         logger.warning("cleanup backups: %s", e)
     return dest
@@ -410,7 +417,7 @@ def restore_db_from_path(src_path: str) -> str:
     # Сначала сохраняем текущую рабочую БД. Если этот шаг не удался,
     # восстановление не начинается.
     if os.path.isfile(db_path):
-        backup_db(reason="before_restore")
+        backup_db(reason="before_restore", preserve_path=src_path)
 
     source = target = None
     try:
