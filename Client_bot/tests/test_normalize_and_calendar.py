@@ -167,6 +167,35 @@ class TestCalendar(unittest.TestCase):
             conn.commit()
             conn.close()
 
+    def test_stale_leads_uses_local_business_time(self):
+        from datetime import timedelta
+        from config import local_now
+        from db import get_conn
+        from services.analytics_svc import stale_leads
+        now = local_now()
+        old = (now - timedelta(hours=30)).strftime("%Y-%m-%d %H:%M:%S")
+        recent = (now - timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S")
+        conn = get_conn()
+        old_id = conn.execute(
+            "INSERT INTO leads (telegram_id, status, created_at) VALUES (?, ?, ?)",
+            (880093, "new", old),
+        ).lastrowid
+        recent_id = conn.execute(
+            "INSERT INTO leads (telegram_id, status, created_at) VALUES (?, ?, ?)",
+            (880092, "new", recent),
+        ).lastrowid
+        conn.commit()
+        conn.close()
+        try:
+            stale_ids = {row["id"] for row in stale_leads(hours=24)}
+            self.assertIn(old_id, stale_ids)
+            self.assertNotIn(recent_id, stale_ids)
+        finally:
+            conn = get_conn()
+            conn.execute("DELETE FROM leads WHERE id IN (?, ?)", (old_id, recent_id))
+            conn.commit()
+            conn.close()
+
     def test_prepayment_must_be_positive_and_not_exceed_total(self):
         from db import get_conn
         from helpers import mark_prepay
