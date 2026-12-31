@@ -357,6 +357,28 @@ class TestMessaging(unittest.TestCase):
         conn.commit()
         conn.close()
 
+    def test_uncertain_delivery_is_not_retried_after_network_timeout(self):
+        from datetime import timedelta
+        from config import local_now
+        from db import get_conn
+        from services.messaging_svc import claim_template_send, hold_template_send
+        uid = 880094
+        key = "uncertain_delivery_test"
+        first = claim_template_send(uid, key)
+        self.assertIsNotNone(first)
+        hold_template_send(first)
+        conn = get_conn()
+        stale = (local_now() - timedelta(minutes=30)).strftime("%Y-%m-%d %H:%M:%S")
+        conn.execute("UPDATE message_log SET created_at = ? WHERE id = ?", (stale, first))
+        conn.commit()
+        conn.close()
+        # An ambiguous delivery must remain blocked even after the pending lease expires.
+        self.assertIsNone(claim_template_send(uid, key))
+        conn = get_conn()
+        conn.execute("DELETE FROM message_log WHERE id = ?", (first,))
+        conn.commit()
+        conn.close()
+
     def test_templates(self):
         from services.messaging_svc import get_template, list_template_keys, template_label
         keys = list_template_keys()
