@@ -432,30 +432,69 @@ async def cb_broadcast_start(update, context):
     return MENU
 
 
+async def _run_broadcast(update, context, text: str):
+    """Отправляет рассылку с защитой от повторной обработки одного сообщения."""
+    import asyncio
+    from config import RATE_BROADCAST_PER_SEC
+    from telegram.error import NetworkError
+    from services.messaging_svc import (
+        claim_template_send, confirm_template_send, release_template_send,
+    )
+    message = update.effective_message
+    broadcast_key = f"broadcast_{getattr(message, 'message_id', 0)}"[:64]
+    conn = get_conn()
+    try:
+        rows = conn.execute("SELECT telegram_id FROM clients").fetchall()
+    finally:
+        conn.close()
+    delay = 1.0 / max(1, int(RATE_BROADCAST_PER_SEC or 25))
+    sent, failed, skipped = 0, 0, 0
+    for row in rows:
+        tg_id = int(row["telegram_id"])
+        claim_id = claim_template_send(tg_id, broadcast_key)
+        if claim_id is None:
+            skipped += 1
+            continue
+        sent_to_telegram = False
+        try:
+            await context.bot.send_message(tg_id, text)
+            sent_to_telegram = True
+            confirm_template_send(claim_id)
+            sent += 1
+        except NetworkError:
+            # Результат сетевого запроса неопределён: не рискуем дублем.
+            try:
+                confirm_template_send(claim_id)
+            except Exception:
+                logger.exception("broadcast uncertain claim confirmation %s", tg_id)
+            failed += 1
+        except Exception as e:
+            if not sent_to_telegram:
+                try:
+                    release_template_send(claim_id)
+                except Exception:
+                    logger.exception("broadcast claim cleanup %s", tg_id)
+            logger.warning("broadcast to %s failed: %s", tg_id, e)
+            failed += 1
+        await asyncio.sleep(delay)
+    await message.reply_text(
+        f"📢 Рассылка завершена. Отправлено: {sent}, не дошло: {failed}, "
+        f"уже обработано: {skipped}."
+    )
+    return MENU
+
+
 async def do_broadcast(update, context):
     if not _is_admin(update):
-        await _deny(update); return MENU
+        await _deny(update)
+        return MENU
     context.user_data.pop("awaiting_broadcast", None)
     text = (update.message.text or "").strip()
     if not text:
-        await update.message.reply_text("Пустой текст, рассылка отменена."); return MENU
+        await update.message.reply_text("Пустой текст, рассылка отменена.")
+        return MENU
     log_action(update.effective_user, f"запустил рассылку: «{text[:40]}»", role="admin")
-    conn = get_conn()
-    try: rows = conn.execute("SELECT telegram_id FROM clients").fetchall()
-    finally: conn.close()
-    import asyncio
-    from config import RATE_BROADCAST_PER_SEC
-    delay = 1.0 / max(1, int(RATE_BROADCAST_PER_SEC or 25))
-    sent, failed = 0, 0
-    for r in rows:
-        try:
-            await context.bot.send_message(r["telegram_id"], text)
-            sent += 1
-        except Exception:
-            failed += 1
-        await asyncio.sleep(delay)
-    await update.message.reply_text(f"✅ Отправлено: {sent}, не дошло: {failed}")
-    return MENU
+    return await _run_broadcast(update, context, text)
 
 
 # ============ Команды-обёртки ============
@@ -517,22 +556,7 @@ async def cmd_broadcast(update, context):
         return MENU
     text = parts[1].strip()
     log_action(update.effective_user, f"/broadcast: «{text[:40]}»", role="admin")
-    conn = get_conn()
-    try: rows = conn.execute("SELECT telegram_id FROM clients").fetchall()
-    finally: conn.close()
-    import asyncio
-    from config import RATE_BROADCAST_PER_SEC
-    delay = 1.0 / max(1, int(RATE_BROADCAST_PER_SEC or 25))
-    sent, failed = 0, 0
-    for r in rows:
-        try:
-            await context.bot.send_message(r["telegram_id"], text)
-            sent += 1
-        except Exception:
-            failed += 1
-        await asyncio.sleep(delay)
-    await update.message.reply_text(f"✅ Отправлено: {sent}, не дошло: {failed}")
-    return MENU
+    return await _run_broadcast(update, context, text)
 
 
 # ============ Статусы заявки: связались / отложено ============
