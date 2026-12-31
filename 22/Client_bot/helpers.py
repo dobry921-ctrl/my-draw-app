@@ -491,6 +491,58 @@ def create_lead(telegram_id, name, phone, address, time_s,
     return lead_id
 
 
+def create_calc_lead_once(telegram_id, name, phone, address, time_s,
+                          comment=None, project_json=None,
+                          dedupe_seconds: int = 120) -> tuple[int, bool]:
+    """Создаёт заявку на расчёт один раз при повторной доставке callback.
+
+    BEGIN IMMEDIATE сериализует параллельные нажатия. Повторный запрос того же
+    проекта в коротком окне возвращает существующую заявку, не создавая дубль.
+    """
+    client = get_client(telegram_id) or {}
+    now = now_str()
+    try:
+        cutoff = (datetime.strptime(now, "%Y-%m-%d %H:%M:%S")
+                  - timedelta(seconds=max(1, int(dedupe_seconds))))
+        cutoff_s = cutoff.strftime("%Y-%m-%d %H:%M:%S")
+    except (TypeError, ValueError):
+        cutoff_s = now
+
+    conn = get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        existing = conn.execute(
+            """SELECT id FROM leads
+               WHERE telegram_id = ? AND kind = 'calc' AND comment = ?
+                 AND status NOT IN (?, ?) AND created_at >= ?
+               ORDER BY id DESC LIMIT 1""",
+            (int(telegram_id), comment, LEAD_REJECTED, LEAD_DONE, cutoff_s),
+        ).fetchone()
+        if existing:
+            conn.commit()
+            return int(existing["id"]), False
+
+        cur = conn.execute(
+            """INSERT INTO leads
+               (telegram_id, name, phone, address, preferred_time, comment,
+                project_json, source, status, kind, created_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+            (int(telegram_id), name, phone, address, time_s, comment,
+             project_json, client.get("source"), LEAD_NEW, "calc", now),
+        )
+        lead_id = int(cur.lastrowid)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+    update_client(telegram_id, status="lead", lead_at=now,
+                  name=name, phone=phone, address=address)
+    return lead_id, True
+
+
 def get_lead(lead_id: int):
     conn = get_conn()
     row = conn.execute("SELECT * FROM leads WHERE id = ?", (int(lead_id),)).fetchone()
