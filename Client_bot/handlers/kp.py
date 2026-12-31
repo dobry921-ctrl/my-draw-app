@@ -173,7 +173,7 @@ async def kp_send_to_client(update, context) -> int:
         )
         return MENU
 
-    from services.messaging_svc import claim_template_send, release_template_send
+    from services.messaging_svc import claim_template_send, confirm_template_send, release_template_send
     claim_id = None
     try:
         pdf = generate_kp_pdf(lead, calc_sale)
@@ -202,6 +202,7 @@ async def kp_send_to_client(update, context) -> int:
             parse_mode=ParseMode.MARKDOWN,
             reply_markup=kb,
         )
+        confirm_template_send(claim_id)
         from helpers import set_lead_status
         set_lead_status(lead_id, LEAD_KP_SENT,
                         kp_sent_at=now_str(), final_total=calc_sale["total"])
@@ -215,7 +216,12 @@ async def kp_send_to_client(update, context) -> int:
         return MENU
     except NetworkError as e:
         # Telegram мог принять документ, даже если ответ потерялся по сети.
-        # Не снимаем claim: повторное нажатие не должно дублировать КП.
+        # Закрываем claim как неопределённый результат: автоповтор опасен.
+        if claim_id is not None:
+            try:
+                confirm_template_send(claim_id)
+            except Exception:
+                logger.exception("kp_send uncertain claim confirmation %s", lead_id)
         logger.exception("kp_send network result is uncertain: %s", e)
         await q.message.reply_text(
             "⚠️ Telegram не подтвердил результат отправки. КП могло дойти клиенту. "
