@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-from config import TIMEZONE, FOLLOWUP_MAX, HOT_CLIENT_MIN_PROJECTS, local_now, local_today
+from config import TIMEZONE, FOLLOWUP_MAX, HOT_CLIENT_MIN_PROJECTS, ADMIN_CHAT_ID, local_now, local_today
 from db import get_conn, backup_db
 from helpers import (
     update_client, log_event, notify_admin, md_escape, now_str,
