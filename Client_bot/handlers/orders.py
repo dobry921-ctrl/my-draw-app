@@ -11,7 +11,7 @@ from config import (
 )
 from helpers import (
     md_escape, format_date_ddmmyyyy, log_action, send_menu,
-    fmt_money, list_active_orders, list_done_orders, mark_order_done,
+    fmt_money, list_active_orders, list_done_orders, transition_lead_status,
     get_lead, calculate_project_cost, build_restore_url,
     list_object_photos,
 )
@@ -215,10 +215,13 @@ async def order_mark_done(update, context) -> int:
     o = get_lead(lead_id)
     if not o:
         await q.message.reply_text("Заказ не найден."); return MENU
-    if o.get("status") == LEAD_DONE:
-        await q.message.reply_text(f"Заказ #{lead_id} уже отмечен выполненным.")
+    if not transition_lead_status(lead_id, LEAD_SCHEDULED, LEAD_DONE):
+        current = get_lead(lead_id)
+        if current and current.get("status") == LEAD_DONE:
+            await q.message.reply_text(f"Заказ #{lead_id} уже отмечен выполненным.")
+        else:
+            await q.message.reply_text("Статус заказа уже изменился. Обновляю карточку.")
         return await order_card(update, context, lead_id=lead_id)
-    mark_order_done(lead_id)
     log_action(update.effective_user, f"закрыл заказ #{lead_id} как выполненный",
                role="admin")
     await q.message.reply_text(f"✅ Заказ #{lead_id} выполнен.")
@@ -232,15 +235,13 @@ async def order_reopen(update, context) -> int:
     await q.answer()
     try: lead_id = int((q.data or "").replace("order_reopen_", ""))
     except (ValueError, TypeError): return MENU
-    from helpers import update_lead
     current = get_lead(lead_id)
     if not current:
         await q.message.reply_text("Заказ не найден.")
         return MENU
-    if current.get("status") != LEAD_DONE:
-        await q.message.reply_text(f"Заказ #{lead_id} уже находится в работе.")
+    if not transition_lead_status(lead_id, LEAD_DONE, LEAD_SCHEDULED):
+        await q.message.reply_text(f"Статус заказа #{lead_id} уже изменился.")
         return await order_card(update, context, lead_id=lead_id)
-    update_lead(lead_id, status=LEAD_SCHEDULED)
     log_action(update.effective_user, f"вернул заказ #{lead_id} в работу",
                role="admin")
     await q.message.reply_text(f"↩️ Заказ #{lead_id} снова в работе.")
