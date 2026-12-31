@@ -110,22 +110,60 @@ class TestCalendar(unittest.TestCase):
         init_db()
 
     def test_weekend_blocked(self):
+        from datetime import timedelta
+        from config import local_today
         from services.calendar_svc import is_date_available_for_install
-        self.assertFalse(is_date_available_for_install("2026-12-05"))
-        self.assertTrue(is_date_available_for_install("2026-12-07"))
+        today = local_today()
+        days_to_saturday = (5 - today.weekday()) % 7
+        saturday = today + timedelta(days=days_to_saturday or 7)
+        weekday = today + timedelta(days=1)
+        while weekday.weekday() >= 5:
+            weekday += timedelta(days=1)
+        self.assertFalse(is_date_available_for_install(saturday.strftime("%Y-%m-%d")))
+        self.assertTrue(is_date_available_for_install(weekday.strftime("%Y-%m-%d")))
 
     def test_slots_and_busy(self):
+        from datetime import timedelta
+        from config import local_today
         from services.calendar_svc import get_available_slots, set_calendar_busy, clear_calendar_date, is_date_available_for_install, normalize_slot
         self.assertEqual(normalize_slot("morning"), "09:00")
         self.assertEqual(normalize_slot("day"), "14:00")
         self.assertEqual(normalize_slot("09:00"), "09:00")
-        ds = "2026-12-08"
+        ds_date = local_today() + timedelta(days=1)
+        while ds_date.weekday() >= 5:
+            ds_date += timedelta(days=1)
+        ds = ds_date.strftime("%Y-%m-%d")
         self.assertEqual(get_available_slots(ds), ["09:00", "14:00"])
         set_calendar_busy(ds, is_busy=True)
         self.assertFalse(is_date_available_for_install(ds))
         self.assertEqual(get_available_slots(ds), [])
         clear_calendar_date(ds)
         self.assertTrue(is_date_available_for_install(ds))
+
+    def test_past_installation_date_is_rejected(self):
+        from datetime import timedelta
+        from config import local_today
+        from services.calendar_svc import is_date_available_for_install, reserve_install_slot
+        from db import get_conn
+
+        uid = 880095
+        conn = get_conn()
+        cur = conn.execute(
+            "INSERT INTO leads (telegram_id, status, created_at) VALUES (?, 'accepted', ?)",
+            (uid, "2027-01-01 00:00:00"),
+        )
+        lead_id = cur.lastrowid
+        conn.commit()
+        conn.close()
+        past = (local_today() - timedelta(days=1)).strftime("%Y-%m-%d")
+        try:
+            self.assertFalse(is_date_available_for_install(past))
+            self.assertFalse(reserve_install_slot(lead_id, uid, past, "09:00"))
+        finally:
+            conn = get_conn()
+            conn.execute("DELETE FROM leads WHERE id = ?", (lead_id,))
+            conn.commit()
+            conn.close()
 
     def test_client_accept_and_reject_are_mutually_exclusive(self):
         from db import get_conn
