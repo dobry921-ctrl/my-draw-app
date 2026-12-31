@@ -131,6 +131,10 @@ def _followup_text(count: int) -> str:
 
 
 async def followup_clients(context):
+    now = local_now()
+    now_s = now.strftime("%Y-%m-%d %H:%M:%S")
+    one_day_ago = (now - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
+    forty_five_days_ago = (now - timedelta(days=45)).strftime("%Y-%m-%d %H:%M:%S")
     conn = get_conn()
     try:
         rows = conn.execute("""
@@ -140,10 +144,10 @@ async def followup_clients(context):
               AND lead_at IS NULL
               AND order_id IS NULL
               AND followup_count < ?
-              AND (snooze_until IS NULL OR datetime(snooze_until) < datetime('now'))
-              AND (followup_last_at IS NULL OR datetime(followup_last_at) <= datetime('now', '-1 day'))
-              AND datetime(last_seen_at) >= datetime('now', '-45 days')
-        """, (FOLLOWUP_MAX,)).fetchall()
+              AND (snooze_until IS NULL OR datetime(snooze_until) < datetime(?))
+              AND (followup_last_at IS NULL OR datetime(followup_last_at) <= datetime(?))
+              AND datetime(last_seen_at) >= datetime(?)
+        """, (FOLLOWUP_MAX, now_s, one_day_ago, forty_five_days_ago)).fetchall()
     finally:
         conn.close()
 
@@ -290,7 +294,7 @@ async def before_install_reminders(context):
     """Клиентам: завтра монтаж."""
     from datetime import date, timedelta
     from config import LEAD_SCHEDULED, INSTALL_SLOT_LABELS
-    from services.messaging_svc import get_template, log_template_send
+    from services.messaging_svc import get_template, claim_template_send, release_template_send
     from db import get_conn
     tomorrow = (local_today() + timedelta(days=1)).strftime("%Y-%m-%d")
     conn = get_conn()
@@ -304,10 +308,20 @@ async def before_install_reminders(context):
         conn.close()
     text = get_template("before_install")
     for r in rows:
+        tg_id = int(r["telegram_id"])
+        reminder_key = f"before_install_{tomorrow}"
+        claim_id = None
         try:
+            claim_id = claim_template_send(tg_id, reminder_key, lead_id=r["id"])
+            if claim_id is None:
+                continue
             slot = INSTALL_SLOT_LABELS.get(r["install_slot"] or "", "")
             extra = f"\n📅 Завтра, {slot}\n🏠 {r['address'] or ''}"
-            await context.bot.send_message(int(r["telegram_id"]), text + extra)
-            log_template_send(int(r["telegram_id"]), "before_install", lead_id=r["id"])
+            await context.bot.send_message(tg_id, text + extra)
         except Exception as e:
+            if claim_id is not None:
+                try:
+                    release_template_send(claim_id)
+                except Exception:
+                    logger.exception("before_install claim cleanup %s", r["id"])
             logger.warning("before_install %s: %s", r["id"], e)
