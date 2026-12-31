@@ -725,8 +725,9 @@ async def receive_db_upload(update, context) -> int:
     if not name.endswith(".db"):
         await update.message.reply_text("Файл должен иметь расширение .db")
         return MENU
+    import os
+    tmp = None
     try:
-        import os
         from config import BACKUP_DIR
         os.makedirs(BACKUP_DIR, exist_ok=True)
         tmp = os.path.join(BACKUP_DIR, f"_upload_{doc.file_id[:16]}.db")
@@ -739,4 +740,10 @@ async def receive_db_upload(update, context) -> int:
     except Exception as e:
         logger.exception("restore db: %s", e)
         await update.message.reply_text(f"❌ Ошибка: {e}")
+    finally:
+        if tmp and os.path.isfile(tmp):
+            try:
+                os.remove(tmp)
+            except OSError as cleanup_error:
+                logger.warning("Не удалось удалить загруженный файл БД %s: %s", tmp, cleanup_error)
     return MENU
