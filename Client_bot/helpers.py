@@ -514,9 +514,9 @@ def create_calc_lead_once(telegram_id, name, phone, address, time_s,
         existing = conn.execute(
             """SELECT id FROM leads
                WHERE telegram_id = ? AND kind = 'calc' AND comment = ?
-                 AND status NOT IN (?, ?) AND created_at >= ?
+                 AND project_json = ? AND status NOT IN (?, ?) AND created_at >= ?
                ORDER BY id DESC LIMIT 1""",
-            (int(telegram_id), comment, LEAD_REJECTED, LEAD_DONE, cutoff_s),
+            (int(telegram_id), comment, project_json, LEAD_REJECTED, LEAD_DONE, cutoff_s),
         ).fetchone()
         if existing:
             conn.commit()
