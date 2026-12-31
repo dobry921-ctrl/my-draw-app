@@ -16,7 +16,7 @@ from helpers import (
     get_client, create_lead, create_calc_lead_once, log_event, notify_admin, md_escape, now_str,
     count_client_projects, get_all_projects_json_for_lead, get_last_project_json,
     get_selected_project_json_for_lead, list_client_projects, get_client_project,
-    log_action, get_lead, update_lead, set_lead_status, format_date_ddmmyyyy,
+    log_action, get_lead, update_lead, set_lead_status, transition_lead_status, format_date_ddmmyyyy,
     get_available_install_dates, is_date_available_for_install,
     add_object_photo, count_object_photos, link_photos_to_lead,
 )
@@ -553,8 +553,15 @@ async def client_accept_price(update, context) -> int:
         # Повторное подтверждение не меняет статус и не создаёт лишнее событие.
         pass
     elif current_status == LEAD_KP_SENT:
-        update_lead(lead_id, status="accepted")
-        log_event(update.effective_user.id, "client_accept", {"lead_id": lead_id})
+        if transition_lead_status(lead_id, LEAD_KP_SENT, "accepted"):
+            log_event(update.effective_user.id, "client_accept", {"lead_id": lead_id})
+        else:
+            latest = get_lead(lead_id) or {}
+            if latest.get("status") != "accepted":
+                await q.message.reply_text(
+                    "Статус заявки уже изменился. Это предложение больше нельзя подтвердить."
+                )
+                return MENU
     else:
         await q.message.reply_text(
             "Это предложение уже неактуально. Если цена изменилась, дождитесь нового КП от мастера."
@@ -778,8 +785,21 @@ async def client_reject_price(update, context) -> int:
     if lead.get("status") == "rejected":
         await q.message.reply_text("ℹ️ По этой заявке отказ уже зафиксирован.")
         return MENU
+    if lead.get("status") != LEAD_KP_SENT:
+        await q.message.reply_text(
+            "Статус заявки уже изменился. Отказ по этому предложению больше недоступен."
+        )
+        return MENU
+    if not transition_lead_status(lead_id, LEAD_KP_SENT, "rejected"):
+        latest = get_lead(lead_id) or {}
+        if latest.get("status") == "rejected":
+            await q.message.reply_text("ℹ️ По этой заявке отказ уже зафиксирован.")
+        else:
+            await q.message.reply_text(
+                "Статус заявки уже изменился. Отказ по этому предложению больше недоступен."
+            )
+        return MENU
 
-    update_lead(lead_id, status="rejected")
     context.user_data.pop("accept_lead_id", None)
     log_event(update.effective_user.id, "client_reject", {"lead_id": lead_id})
 
