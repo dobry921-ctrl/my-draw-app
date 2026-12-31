@@ -154,6 +154,11 @@ class TestCalendar(unittest.TestCase):
 
 
 class TestCalcLeadDeduplication(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from db import init_db
+        init_db()
+
     def test_repeated_calc_request_returns_existing_lead(self):
         from helpers import create_calc_lead_once
         uid = 880099
