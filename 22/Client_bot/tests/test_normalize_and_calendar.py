@@ -147,6 +147,33 @@ class TestCalendar(unittest.TestCase):
             conn.commit()
             conn.close()
 
+    def test_prepayment_must_be_positive_and_not_exceed_total(self):
+        from db import get_conn
+        from helpers import mark_prepay
+        conn = get_conn()
+        cur = conn.execute(
+            "INSERT INTO leads (telegram_id, status, created_at, final_total) VALUES (?, ?, ?, ?)",
+            (880094, "accepted", "2026-12-31 12:00:00", 100.0),
+        )
+        lead_id = cur.lastrowid
+        conn.commit()
+        conn.close()
+        try:
+            self.assertFalse(mark_prepay(lead_id, -1))
+            self.assertFalse(mark_prepay(lead_id, 0))
+            self.assertFalse(mark_prepay(lead_id, 100.01))
+            self.assertTrue(mark_prepay(lead_id, 50))
+            conn = get_conn()
+            row = conn.execute("SELECT prepay_amount, status FROM leads WHERE id = ?", (lead_id,)).fetchone()
+            conn.close()
+            self.assertEqual(row["prepay_amount"], 50)
+            self.assertEqual(row["status"], "prepay")
+        finally:
+            conn = get_conn()
+            conn.execute("DELETE FROM leads WHERE id = ?", (lead_id,))
+            conn.commit()
+            conn.close()
+
     def test_install_slot_cannot_be_double_booked(self):
         from db import get_conn
         from services.calendar_svc import reserve_install_slot
