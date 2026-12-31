@@ -4,6 +4,7 @@ import logging
 
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, InputFile
 from telegram.constants import ParseMode
+from telegram.error import NetworkError
 from telegram.ext import ContextTypes
 
 from config import ADMIN_CHAT_ID, MENU, WAIT_KP_DISCOUNT, BRAND_NAME, LEAD_KP_SENT
@@ -172,8 +173,23 @@ async def kp_send_to_client(update, context) -> int:
         )
         return MENU
 
+    from services.messaging_svc import claim_template_send, release_template_send
+    claim_id = None
     try:
         pdf = generate_kp_pdf(lead, calc_sale)
+        claim_id = claim_template_send(int(tg_id), f"kp_{fingerprint[:61]}", lead_id=lead_id)
+        if claim_id is None:
+            await q.message.reply_text(
+                f"ℹ️ Отправка КП по заявке #{lead_id} уже выполнялась или выполняется. "
+                "Проверьте чат клиента перед повторной отправкой."
+            )
+            return MENU
+
+        kb = InlineKeyboardMarkup([
+            [InlineKeyboardButton("✅ Согласен с ценой. В работу",
+                                   callback_data=f"client_accept_{lead_id}")],
+            [InlineKeyboardButton("❌ Отказаться", callback_data=f"client_reject_{lead_id}")],
+        ])
         fname = f"KP_{BRAND_NAME}.pdf"
         await context.bot.send_document(
             chat_id=int(tg_id),
@@ -183,30 +199,35 @@ async def kp_send_to_client(update, context) -> int:
                         if state.get("discount_pct") else "")
                      + f"💰 Итого: *{fmt_money(calc_sale['total'])} BYN*\n\n"
                      "Согласны с ценой?"),
-            parse_mode=ParseMode.MARKDOWN)
-        kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton("✅ Согласен с ценой. В работу",
-                                   callback_data=f"client_accept_{lead_id}")],
-            [InlineKeyboardButton("❌ Отказаться",
-                                   callback_data=f"client_reject_{lead_id}")],
-        ])
-        await context.bot.send_message(chat_id=int(tg_id),
-                                       text="Выберите действие:", reply_markup=kb)
+            parse_mode=ParseMode.MARKDOWN,
+            reply_markup=kb,
+        )
         from helpers import set_lead_status
-        from config import LEAD_KP_SENT
         set_lead_status(lead_id, LEAD_KP_SENT,
                         kp_sent_at=now_str(), final_total=calc_sale["total"])
         state["sent_fingerprint"] = fingerprint
         _save_state(lead_id, state)
         log_action(update.effective_user, f"отправил КП клиенту #{lead_id}", role="admin")
         await q.message.reply_text(
-            f"✅ КП отправлено клиенту (`{tg_id}`).\n"
-            f"Статус заявки: КП отправлено.",
+            f"✅ КП отправлено клиенту (`{tg_id}`).\nСтатус заявки: КП отправлено.",
             parse_mode=ParseMode.MARKDOWN,
         )
-        # Не перерисовываем КП мастеру — дубль не нужен
+        return MENU
+    except NetworkError as e:
+        # Telegram мог принять документ, даже если ответ потерялся по сети.
+        # Не снимаем claim: повторное нажатие не должно дублировать КП.
+        logger.exception("kp_send network result is uncertain: %s", e)
+        await q.message.reply_text(
+            "⚠️ Telegram не подтвердил результат отправки. КП могло дойти клиенту. "
+            "Проверьте чат клиента, повторную отправку пока заблокировал."
+        )
         return MENU
     except Exception as e:
+        if claim_id is not None:
+            try:
+                release_template_send(claim_id)
+            except Exception:
+                logger.exception("kp_send claim cleanup %s", lead_id)
         logger.exception("kp_send: %s", e)
         await q.message.reply_text(f"❌ Ошибка отправки: {e}")
         return MENU
