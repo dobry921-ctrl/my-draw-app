@@ -3,6 +3,7 @@ import logging
 import os
 import shutil
 from datetime import datetime
+from config import local_now
 
 from config import DB_PATH, BACKUP_DIR
 
@@ -229,6 +230,7 @@ def init_db():
         ("price_items", "sale_price", "REAL NOT NULL DEFAULT 0"),
         ("object_photos", "kind", "TEXT DEFAULT 'object'"),
         ("install_calendar", "capacity", "INTEGER"),
+        ("message_log", "send_status", "TEXT NOT NULL DEFAULT 'sent'"),
     ]
     for tbl, col, typedef in cols:
         _add_column(conn, tbl, col, typedef)
@@ -330,7 +332,7 @@ def _validate_application_db(path: str) -> None:
 def backup_db(reason: str = "manual", preserve_path: str | None = None) -> str:
     """Создаёт согласованную резервную копию, включая данные из WAL."""
     os.makedirs(BACKUP_DIR, exist_ok=True)
-    ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    ts = local_now().strftime("%Y%m%d_%H%M%S_%f")
     safe_reason = "".join(c if c.isalnum() or c in "-_" else "_" for c in reason)[:40]
     dest = os.path.join(BACKUP_DIR, f"client_bot_{ts}_{safe_reason}.db")
     temp = dest + ".tmp"
