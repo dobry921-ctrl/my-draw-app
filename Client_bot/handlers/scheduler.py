@@ -282,8 +282,7 @@ async def hot_clients_notify(context):
             uname = f"@{r['username']}" if r.get("username") else (r.get("full_name") or "—")
             lines.append(
                 f"`{r['telegram_id']}` · {md_escape(uname)}\n"
-                f"  проектов: *{r.get('projects_n') or 0}* · `
-                f"{r.get('source') or 'direct'}`"
+                f"  проектов: *{r.get('projects_n') or 0}* · `{r.get('source') or 'direct'}`"
             )
         lines.extend(["", "_Клиенты активно строят 3D, но ещё не оставили заявку._"])
         kb = InlineKeyboardMarkup([
