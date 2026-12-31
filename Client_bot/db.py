@@ -452,5 +452,8 @@ def restore_db_from_path(src_path: str) -> str:
         if source is not None:
             source.close()
 
+    # Backup may come from an older bot version. Apply schema migrations
+    # immediately so the running process can safely use the restored DB.
+    init_db()
     logger.info("DB restored from %s", src_path)
     return db_path
