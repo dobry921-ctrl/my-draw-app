@@ -441,6 +441,9 @@ async def _run_broadcast(update, context, text: str):
         claim_template_send, confirm_template_send, release_template_send,
     )
     message = update.effective_message
+    if len(text) > 4096:
+        await message.reply_text("Сообщение длиннее лимита Telegram (4096 символов). Сократите текст.")
+        return MENU
     broadcast_key = f"broadcast_{getattr(message, 'message_id', 0)}"[:64]
     conn = get_conn()
     try:
