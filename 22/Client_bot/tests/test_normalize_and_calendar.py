@@ -68,7 +68,7 @@ class TestNormalize(unittest.TestCase):
         ]}
         preview = generate_preview_from_payload(payload)
         self.assertIsInstance(preview, BytesIO)
-        self.assertTrue(preview.getvalue().startswith(b"\\x89PNG\\r\\n\\x1a\\n"))
+        self.assertTrue(preview.getvalue().startswith(b"\x89PNG\r\n\x1a\n"))
 
 
 class TestCalendar(unittest.TestCase):
