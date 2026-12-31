@@ -207,6 +207,19 @@ class TestCalcLeadDeduplication(unittest.TestCase):
 
 
 class TestMessaging(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from db import init_db
+        init_db()
+
+    def test_template_claim_prevents_duplicate_send(self):
+        from services.messaging_svc import claim_template_send, release_template_send
+        first = claim_template_send(880097, "test_before_install_2027-01-05", lead_id=880097)
+        second = claim_template_send(880097, "test_before_install_2027-01-05", lead_id=880097)
+        self.assertIsNotNone(first)
+        self.assertIsNone(second)
+        release_template_send(first)
+
     def test_templates(self):
         from services.messaging_svc import get_template, list_template_keys, template_label
         keys = list_template_keys()
