@@ -377,7 +377,12 @@ def list_backups(limit: int = 15) -> list:
 
 
 def restore_db_from_path(src_path: str) -> str:
-    """Проверяет резервную копию и атомарно заменяет файл рабочей БД."""
+    """Проверяет резервную копию и восстанавливает данные через SQLite Backup API.
+
+    Не заменяет файл БД через os.replace: при работающем боте это может
+    конфликтовать с открытыми соединениями и WAL-файлами, особенно на Windows.
+    Backup API обновляет содержимое рабочей БД согласованно.
+    """
     src_path = os.path.abspath(src_path)
     if not os.path.isfile(src_path):
         raise FileNotFoundError(src_path)
@@ -388,34 +393,36 @@ def restore_db_from_path(src_path: str) -> str:
     if os.path.exists(db_path) and os.path.samefile(src_path, db_path):
         raise ValueError("Нельзя восстановить базу из того же файла")
 
+    # Сначала сохраняем текущую рабочую БД. Если этот шаг не удался,
+    # восстановление не начинается.
     if os.path.isfile(db_path):
         backup_db(reason="before_restore")
 
-    temp = db_path + ".restore.tmp"
+    source = target = None
     try:
-        source = sqlite3.connect(f"file:{src_path}?mode=ro", uri=True)
-        target = sqlite3.connect(temp)
-        try:
-            source.backup(target)
-        finally:
-            target.close()
-            source.close()
-        _validate_sqlite_file(temp)
-        os.replace(temp, db_path)
-    except Exception:
-        try:
-            if os.path.exists(temp):
-                os.remove(temp)
-        except OSError:
-            pass
-        raise
+        source = sqlite3.connect(
+            f"file:{src_path}?mode=ro", uri=True, timeout=30
+        )
+        target = sqlite3.connect(db_path, timeout=30)
+        target.execute("PRAGMA busy_timeout=30000")
+        source.backup(target, pages=256, sleep=0.1)
 
-    for suffix in ("-wal", "-shm"):
-        sidecar = db_path + suffix
-        try:
-            if os.path.exists(sidecar):
-                os.remove(sidecar)
-        except OSError as exc:
-            logger.warning("Не удалось удалить SQLite sidecar %s: %s", sidecar, exc)
+        result = target.execute("PRAGMA integrity_check").fetchone()
+        if not result or result[0] != "ok":
+            raise ValueError(
+                f"Восстановленная БД не прошла проверку: "
+                f"{result[0] if result else 'нет результата'}"
+            )
+        target.commit()
+    except Exception:
+        if target is not None:
+            target.rollback()
+        raise
+    finally:
+        if target is not None:
+            target.close()
+        if source is not None:
+            source.close()
+
     logger.info("DB restored from %s", src_path)
     return db_path
