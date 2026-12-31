@@ -35,6 +35,34 @@ class TestNormalize(unittest.TestCase):
         self.assertEqual(c["fx"][1]["type"], "chandelier")
         self.assertEqual(validate_project(norm), [])
 
+    def test_non_finite_coordinates_are_sanitized(self):
+        from project_normalize import normalize_project_payload
+        normalized = normalize_project_payload({"ceilings": [{
+            "pts": [[float("nan"), 0], [1, 0], [1, float("inf")], [0, 1]],
+            "s": [1, 1, 1, 1],
+        }]})
+        points = normalized["ceilings"][0]["pts"]
+        self.assertEqual(points[0][0], 0.0)
+        self.assertEqual(points[2][1], 0.0)
+
+    def test_oversized_project_arrays_are_bounded(self):
+        from project_normalize import normalize_project_payload, MAX_CEILINGS, MAX_POINTS_PER_CEILING
+        raw = {"ceilings": [
+            {"pts": [[i, i] for i in range(MAX_POINTS_PER_CEILING + 20)]}
+            for _ in range(MAX_CEILINGS + 5)
+        ]}
+        normalized = normalize_project_payload(raw)
+        self.assertEqual(len(normalized["ceilings"]), MAX_CEILINGS)
+        self.assertEqual(len(normalized["ceilings"][0]["pts"]), MAX_POINTS_PER_CEILING)
+
+    def test_deeply_nested_multi_project_payload_is_bounded(self):
+        from project_normalize import normalize_project_payload
+        payload = {"type": "drawing_set", "ceilings": []}
+        for _ in range(20):
+            payload = {"type": "client_multi", "projects": [{"data": payload}]}
+        normalized = normalize_project_payload(payload)
+        self.assertEqual(normalized["type"], "client_multi")
+
     def test_track_metadata_survives_normalization(self):
         from project_normalize import normalize_project_payload
         raw = {"ceilings": [{
