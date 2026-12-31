@@ -480,7 +480,7 @@ async def cmd_export(update, context):
         except Exception as be:
             logger.warning("backup before export: %s", be)
         buf = export_all()
-        fname = f"apex_export_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
+        fname = f"apex_export_{local_now().strftime('%Y%m%d_%H%M')}.xlsx"
         await update.message.reply_document(document=InputFile(buf, filename=fname),
                                             caption="📥 Экспорт: клиенты, заявки, аналитика, прайс, маржа по месяцам, заказы")
     except Exception as e:
