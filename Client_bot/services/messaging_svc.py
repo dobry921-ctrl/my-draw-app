@@ -29,6 +29,41 @@ def get_template(key: str) -> str:
     return text if text else f"[{key}]"
 
 
+def claim_template_send(telegram_id: int, template_key: str, lead_id: int = None) -> int | None:
+    """Атомарно резервирует одноразовую отправку шаблона для клиента/заявки."""
+    now = local_now().strftime("%Y-%m-%d %H:%M:%S")
+    conn = get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        existing = conn.execute(
+            "SELECT id FROM message_log WHERE telegram_id = ? AND template_key = ? AND lead_id IS ? LIMIT 1",
+            (int(telegram_id), str(template_key)[:64], lead_id),
+        ).fetchone()
+        if existing:
+            conn.commit()
+            return None
+        cur = conn.execute(
+            "INSERT INTO message_log (telegram_id, template_key, lead_id, created_at) VALUES (?,?,?,?)",
+            (int(telegram_id), str(template_key)[:64], lead_id, now),
+        )
+        conn.commit()
+        return int(cur.lastrowid)
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def release_template_send(log_id: int) -> None:
+    """Снимает резерв отправки, если Telegram не принял сообщение."""
+    conn = get_conn()
+    try:
+        conn.execute("DELETE FROM message_log WHERE id = ?", (int(log_id),))
+        conn.commit()
+    finally:
+        conn.close()
+
 def log_template_send(telegram_id: int, template_key: str, lead_id: int = None) -> int:
     now = local_now().strftime("%Y-%m-%d %H:%M:%S")
     conn = get_conn()
