@@ -167,6 +167,35 @@ class TestCalendar(unittest.TestCase):
             conn.commit()
             conn.close()
 
+    def test_stale_leads_uses_local_business_time(self):
+        from datetime import timedelta
+        from config import local_now
+        from db import get_conn
+        from services.analytics_svc import stale_leads
+        now = local_now()
+        old = (now - timedelta(hours=30)).strftime("%Y-%m-%d %H:%M:%S")
+        recent = (now - timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S")
+        conn = get_conn()
+        old_id = conn.execute(
+            "INSERT INTO leads (telegram_id, status, created_at) VALUES (?, ?, ?)",
+            (880093, "new", old),
+        ).lastrowid
+        recent_id = conn.execute(
+            "INSERT INTO leads (telegram_id, status, created_at) VALUES (?, ?, ?)",
+            (880092, "new", recent),
+        ).lastrowid
+        conn.commit()
+        conn.close()
+        try:
+            stale_ids = {row["id"] for row in stale_leads(hours=24)}
+            self.assertIn(old_id, stale_ids)
+            self.assertNotIn(recent_id, stale_ids)
+        finally:
+            conn = get_conn()
+            conn.execute("DELETE FROM leads WHERE id IN (?, ?)", (old_id, recent_id))
+            conn.commit()
+            conn.close()
+
     def test_prepayment_must_be_positive_and_not_exceed_total(self):
         from db import get_conn
         from helpers import mark_prepay
@@ -308,6 +337,41 @@ class TestMessaging(unittest.TestCase):
 
 
 class TestDatabaseBackup(unittest.TestCase):
+    def test_readonly_uri_is_platform_safe(self):
+        import db
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "database with spaces.db")
+            uri = db._sqlite_readonly_uri(path)
+            self.assertTrue(uri.startswith("file:"))
+            self.assertTrue(uri.endswith("?mode=ro"))
+
+    def test_restore_rejects_non_bot_database_without_touching_live_db(self):
+        import sqlite3
+        import db
+        old_db_path, old_backup_dir = db.DB_PATH, db.BACKUP_DIR
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                db.DB_PATH = os.path.join(tmp, "live", "bot.db")
+                db.BACKUP_DIR = os.path.join(tmp, "backups")
+                live = db.get_conn()
+                live.execute("CREATE TABLE marker (value TEXT)")
+                live.execute("INSERT INTO marker(value) VALUES ('keep')")
+                live.commit()
+                live.close()
+                invalid = os.path.join(tmp, "not_a_bot.db")
+                raw = sqlite3.connect(invalid)
+                raw.execute("CREATE TABLE unrelated (value TEXT)")
+                raw.commit()
+                raw.close()
+                with self.assertRaises(ValueError):
+                    db.restore_db_from_path(invalid)
+                check = db.get_conn()
+                value = check.execute("SELECT value FROM marker").fetchone()[0]
+                check.close()
+                self.assertEqual(value, "keep")
+            finally:
+                db.DB_PATH, db.BACKUP_DIR = old_db_path, old_backup_dir
+
     def test_backup_and_restore(self):
         import db
         old_db_path, old_backup_dir = db.DB_PATH, db.BACKUP_DIR
