@@ -10,7 +10,7 @@ from telegram.ext import ContextTypes
 from config import (
     MENU, WAIT_LEAD_NAME, WAIT_LEAD_PHONE, WAIT_LEAD_ADDRESS,
     WAIT_LEAD_TIME, WAIT_INSTALL_DATE, WAIT_OBJECT_PHOTO,
-    MAX_OBJECT_PHOTOS, LEAD_SCHEDULED, INSTALL_SLOT_LABELS, local_today,
+    MAX_OBJECT_PHOTOS, LEAD_SCHEDULED, LEAD_KP_SENT, INSTALL_SLOT_LABELS, local_today,
 )
 from helpers import (
     get_client, create_lead, create_calc_lead_once, log_event, notify_admin, md_escape, now_str,
@@ -501,14 +501,19 @@ async def client_accept_price(update, context) -> int:
         )
         return MENU
 
-    if lead.get("status") == "accepted" and context.user_data.get("accept_lead_id") == lead_id:
+    current_status = lead.get("status")
+    if current_status == "accepted":
+        # Клиент мог открыть кнопку с другого устройства или после перезапуска бота.
+        # Повторное подтверждение не меняет статус и не создаёт лишнее событие.
+        pass
+    elif current_status == LEAD_KP_SENT:
+        update_lead(lead_id, status="accepted")
+        log_event(update.effective_user.id, "client_accept", {"lead_id": lead_id})
+    else:
         await q.message.reply_text(
-            "Вы уже подтвердили это КП. Завершите выбор даты и времени монтажа."
+            "Это предложение уже неактуально. Если цена изменилась, дождитесь нового КП от мастера."
         )
-        return WAIT_INSTALL_DATE
-
-    update_lead(lead_id, status="accepted")
-    log_event(update.effective_user.id, "client_accept", {"lead_id": lead_id})
+        return MENU
 
     context.user_data["accept_lead_id"] = lead_id
     context.user_data["state"] = WAIT_INSTALL_DATE
@@ -576,22 +581,19 @@ async def install_date_chosen(update, context) -> int:
 
     # Слоты: только 09:00 и 14:00 (с учётом занятости)
     slots = get_available_slots(date_str)
-    # fallback на конфиг, если сервис вернул пусто/старые ключи
-    from config import INSTALL_SLOTS
-    if not slots:
-        slots = list(INSTALL_SLOTS)
-    else:
-        # нормализуем старые morning/day/evening → 09:00/14:00
+    # Нормализуем старые morning/day/evening → 09:00/14:00.
+    # Пустой список означает, что дата полностью занята: нельзя подставлять
+    # конфигурационные слоты и показывать клиенту заведомо недоступное время.
+    if slots:
         mapped = []
         for s in slots:
             if s in ("09:00", "14:00"):
                 mapped.append(s)
             elif s == "morning":
                 mapped.append("09:00")
-            elif s in ("day", "evening"):
-                if "14:00" not in mapped:
-                    mapped.append("14:00")
-        slots = mapped or list(INSTALL_SLOTS)
+            elif s in ("day", "evening") and "14:00" not in mapped:
+                mapped.append("14:00")
+        slots = mapped
     # убрать дубли, сохранить порядок
     seen = set()
     slots = [s for s in slots if not (s in seen or seen.add(s))]
