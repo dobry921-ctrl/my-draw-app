@@ -361,6 +361,29 @@ class TestObjectPhotoLimit(unittest.TestCase):
             conn.close()
 
 
+class TestWebAppPayloadSafety(unittest.TestCase):
+    def test_compressed_payload_round_trip(self):
+        import base64
+        import json
+        import zlib
+        from handlers.client_flow import _decode_compressed_webapp_payload
+
+        payload = {"type": "drawing_set", "ceilings": [{"name": "Room"}]}
+        compressed = zlib.compress(json.dumps(payload).encode("utf-8"))
+        encoded = base64.urlsafe_b64encode(compressed).decode("ascii").rstrip("=")
+        self.assertEqual(_decode_compressed_webapp_payload(encoded), payload)
+
+    def test_compressed_payload_expansion_is_limited(self):
+        import base64
+        import zlib
+        from handlers.client_flow import _decode_compressed_webapp_payload
+
+        compressed = zlib.compress(b" " * 4_100_000)
+        encoded = base64.urlsafe_b64encode(compressed).decode("ascii").rstrip("=")
+        with self.assertRaises(ValueError):
+            _decode_compressed_webapp_payload(encoded)
+
+
 class TestCalcLeadDeduplication(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
