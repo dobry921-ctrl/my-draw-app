@@ -592,8 +592,22 @@ def list_done_orders(limit=100):
     return list_orders([LEAD_DONE], limit=limit)
 
 
+def transition_lead_status(lead_id: int, expected_status: str, new_status: str) -> bool:
+    """Атомарно меняет статус только при ожидаемом текущем статусе."""
+    conn = get_conn()
+    try:
+        cur = conn.execute(
+            "UPDATE leads SET status = ?, status_changed_at = ? WHERE id = ? AND status = ?",
+            (new_status, now_str(), int(lead_id), expected_status),
+        )
+        conn.commit()
+        return cur.rowcount == 1
+    finally:
+        conn.close()
+
+
 def mark_order_done(lead_id: int) -> bool:
-    return update_lead(lead_id, status=LEAD_DONE)
+    return transition_lead_status(lead_id, LEAD_SCHEDULED, LEAD_DONE)
 
 
 def count_active_orders() -> int:
