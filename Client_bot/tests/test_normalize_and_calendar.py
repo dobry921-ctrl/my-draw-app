@@ -127,6 +127,26 @@ class TestCalendar(unittest.TestCase):
         clear_calendar_date(ds)
         self.assertTrue(is_date_available_for_install(ds))
 
+    def test_client_accept_and_reject_are_mutually_exclusive(self):
+        from db import get_conn
+        from helpers import transition_lead_status
+        conn = get_conn()
+        cur = conn.execute(
+            "INSERT INTO leads (telegram_id, status, created_at) VALUES (?, ?, ?)",
+            (880094, "kp_sent", "2026-12-31 12:00:00"),
+        )
+        lead_id = cur.lastrowid
+        conn.commit()
+        conn.close()
+        try:
+            self.assertTrue(transition_lead_status(lead_id, "kp_sent", "accepted"))
+            self.assertFalse(transition_lead_status(lead_id, "kp_sent", "rejected"))
+        finally:
+            conn = get_conn()
+            conn.execute("DELETE FROM leads WHERE id = ?", (lead_id,))
+            conn.commit()
+            conn.close()
+
     def test_order_status_transition_is_idempotent(self):
         from db import get_conn
         from helpers import transition_lead_status
