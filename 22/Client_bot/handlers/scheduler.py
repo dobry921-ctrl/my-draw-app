@@ -157,14 +157,27 @@ async def followup_clients(context):
         [InlineKeyboardButton("🔕 Не напоминать", callback_data="client_snooze")],
     ])
 
+    from services.messaging_svc import claim_template_send, release_template_send
+
     for r in rows:
-        uid = r["telegram_id"]
-        count = r["followup_count"] or 0
+        uid = int(r["telegram_id"])
+        count = int(r["followup_count"] or 0)
+        claim_id = None
         try:
+            # One claim per follow-up step. BEGIN IMMEDIATE in the claim helper
+            # prevents overlapping scheduler runs from sending the same step twice.
+            claim_id = claim_template_send(uid, f"followup_{count}")
+            if claim_id is None:
+                continue
             await context.bot.send_message(uid, _followup_text(count), reply_markup=kb)
             log_event(uid, "followup_sent", {"count": count})
-            update_client(uid, followup_count=count + 1, followup_last_at=now_str())
+            update_client(uid, followup_count=count + 1, followup_last_at=now_s)
         except Exception as e:
+            if claim_id is not None:
+                try:
+                    release_template_send(claim_id)
+                except Exception:
+                    logger.exception("followup claim cleanup %s", uid)
             logger.warning("followup %s: %s", uid, e)
 
 
