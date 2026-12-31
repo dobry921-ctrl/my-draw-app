@@ -317,7 +317,9 @@ async def stale_leads_reminder(context):
     if not rows:
         return
     claimed = []
-    for row in rows[:15]:
+    for row in rows:
+        if len(claimed) >= 15:
+            break
         claim_id = claim_template_send(ADMIN_CHAT_ID, "stale_lead_reminder", lead_id=row["id"])
         if claim_id is not None:
             claimed.append((row, claim_id))
