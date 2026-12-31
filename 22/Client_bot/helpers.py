@@ -3,6 +3,7 @@ import json
 import logging
 import zlib
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from urllib.parse import urlparse, urlunparse, parse_qsl, urlencode, quote
 
 from telegram import ReplyKeyboardMarkup, KeyboardButton, WebAppInfo
@@ -16,7 +17,7 @@ from config import (
     BRAND_NAME, BRAND_PHONE, BRAND_PHONE_RAW, BRAND_SLOGAN,
     LEAD_NEW, LEAD_CONTACTED, LEAD_CALLBACK, LEAD_POSTPONED, LEAD_KP_SENT,
     LEAD_ACCEPTED, LEAD_PREPAY, LEAD_SCHEDULED, LEAD_DONE, LEAD_REJECTED,
-    LEAD_STATUS_LABELS, INSTALL_DAY_CAPACITY, RATE_SAVE_PROJECT_SEC,
+    LEAD_STATUS_LABELS, INSTALL_DAY_CAPACITY, RATE_SAVE_PROJECT_SEC, local_now, local_today, TIMEZONE,
 )
 from db import get_conn
 
@@ -28,7 +29,7 @@ MENU_BTN = "🏠 Меню"
 # ======================== УТИЛИТЫ ========================
 
 def now_str() -> str:
-    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return local_now().strftime("%Y-%m-%d %H:%M:%S")
 
 
 def safe_float(v, default=0.0):
@@ -294,7 +295,7 @@ def start_trial(tg_id: int):
     client = get_client(tg_id)
     if client is None: return None
     if client.get("trial_started_at"): return client
-    now = datetime.now()
+    now = local_now()
     ends = now + timedelta(days=TRIAL_DAYS)
     conn = get_conn()
     conn.execute("UPDATE clients SET trial_started_at=?, trial_ends_at=?, status='trial' "
@@ -323,11 +324,16 @@ def check_access(tg_id: int) -> dict:
         return {"status": "expired", "can_edit": False, "days_left": 0,
                 "is_readonly": False, "has_lead": has_lead}
     try:
-        ends = datetime.strptime(ends_raw[:19], "%Y-%m-%d %H:%M:%S")
+        # Legacy timestamps are stored as local wall time without an offset.
+        # Interpret them in the configured business timezone before comparing
+        # with the timezone-aware current time.
+        ends = datetime.strptime(ends_raw[:19], "%Y-%m-%d %H:%M:%S").replace(
+            tzinfo=ZoneInfo(TIMEZONE)
+        )
     except ValueError:
         return {"status": "expired", "can_edit": False, "days_left": 0,
                 "is_readonly": False, "has_lead": has_lead}
-    delta = ends - datetime.now()
+    delta = ends - local_now()
     days_left = max(0, delta.days if delta.total_seconds() > 0 else 0)
     if delta.total_seconds() <= 0:
         if status != "expired":
@@ -1252,7 +1258,7 @@ def append_lead_note(lead_id: int, note: str, author: str = "admin") -> bool:
     if not lead:
         return False
     old = (lead.get("notes") or "").strip()
-    stamp = datetime.now().strftime("%d.%m.%Y %H:%M")
+    stamp = local_now().strftime("%d.%m.%Y %H:%M")
     line = f"[{stamp} {author}] {(note or '').strip()}"
     new_notes = (old + "\n" + line).strip() if old else line
     return update_lead(lead_id, notes=new_notes[:4000])
@@ -1405,7 +1411,7 @@ def is_date_available_for_install(date_str: str, slot: str = None) -> bool:
 def get_available_install_dates(days_ahead: int = 21, max_dates: int = 14) -> list:
     """Список свободных дат YYYY-MM-DD для выбора клиентом (только будни, свободные)."""
     from datetime import date, timedelta
-    today = date.today()
+    today = local_today()
     result = []
     for i in range(0, days_ahead + 1):
         d = today + timedelta(days=i)
