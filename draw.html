@@ -2098,10 +2098,10 @@
                 isDragging = false;
                 dragFixture = null;
                 dragLiveLabel = null;
-                // Тип самого указателя надёжнее feature-detection hasTouchInput в Telegram WebView:
-                // на iOS/Android касание всегда должно считаться тапом для добавления точки,
-                // иначе микродвижение пальца включает pan и следующая точка не ставится.
-                activeGesture = e.pointerType === 'mouse' ? 'pan' : 'tap';
+                // Telegram WebView может передавать касание как pointerType='mouse'.
+                // На устройстве с сенсорным вводом одиночный жест всегда tap,
+                // иначе микродвижение пальца включает pan и точка трассы не добавляется.
+                activeGesture = hasTouchInput ? 'tap' : (e.pointerType === 'mouse' ? 'pan' : 'tap');
                 activeDragPointerId = null;
                 if (hasTouchInput) {
                     // На телефоне одиночное касание всегда считается тапом для размещения.
@@ -6782,7 +6782,7 @@ function getCurrentCeilingPayload() {
         }
 
         </script>
-        <script src="draw3d.js?v=20261226-touch-tap-diffuse-fill-v3"></script>
+        <script src="draw3d.js?v=20261231-mobile-strip-tap-v4"></script>
         <!-- 3D-модуль вынесен в draw3d.js (не встраивать обратно целиком) -->
         <script>
         // ---- Каталог карнизов из URL (?cornices=Имя1|Имя2) ----
