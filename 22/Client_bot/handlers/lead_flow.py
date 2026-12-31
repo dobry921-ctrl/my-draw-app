@@ -13,7 +13,7 @@ from config import (
     MAX_OBJECT_PHOTOS, LEAD_SCHEDULED, LEAD_KP_SENT, INSTALL_SLOT_LABELS, local_today,
 )
 from helpers import (
-    get_client, create_lead, create_calc_lead_once, log_event, notify_admin, md_escape, now_str,
+    get_client, create_lead, create_lead_once, create_calc_lead_once, log_event, notify_admin, md_escape, now_str,
     count_client_projects, get_all_projects_json_for_lead, get_last_project_json,
     get_selected_project_json_for_lead, list_client_projects, get_client_project,
     log_action, get_lead, update_lead, set_lead_status, transition_lead_status, format_date_ddmmyyyy,
@@ -453,9 +453,18 @@ async def lead_time_choose(update, context) -> int:
         project_label = ""
 
     client = get_client(uid) or {}
-    lead_id = create_lead(telegram_id=uid, name=name, phone=phone,
-                          address=address, time_s=time_s,
-                          project_json=projects_json, kind=kind)
+    lead_id, created = create_lead_once(
+        telegram_id=uid, name=name, phone=phone, address=address,
+        time_s=time_s, project_json=projects_json, kind=kind,
+    )
+    if not created:
+        await query.edit_message_text(
+            f"✅ Ваша заявка уже принята (№{lead_id}). Повторно отправлять её не нужно.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
+                "🏠 Главное меню", callback_data="main_menu")]]),
+        )
+        d.clear()
+        return MENU
     linked = link_photos_to_lead(uid, lead_id)
     log_event(uid, f"lead_created_{kind}",
               {"lead_id": lead_id, "time": time_s, "projects": projects_n,
