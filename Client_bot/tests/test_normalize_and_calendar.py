@@ -379,6 +379,20 @@ class TestDatabaseBackup(unittest.TestCase):
             finally:
                 db.DB_PATH, db.BACKUP_DIR = old_db_path, old_backup_dir
 
+    def test_restore_rejects_unrelated_sqlite_schema(self):
+        import sqlite3
+        import db
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "unrelated.db")
+            conn = sqlite3.connect(path)
+            conn.execute("CREATE TABLE clients (id INTEGER)")
+            conn.execute("CREATE TABLE leads (id INTEGER)")
+            conn.execute("CREATE TABLE client_projects (id INTEGER)")
+            conn.commit()
+            conn.close()
+            with self.assertRaises(ValueError):
+                db._validate_application_db(path)
+
     def test_backup_and_restore(self):
         import db
         old_db_path, old_backup_dir = db.DB_PATH, db.BACKUP_DIR
