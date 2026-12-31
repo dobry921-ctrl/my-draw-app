@@ -26,6 +26,52 @@ from drawing import generate_preview_from_payload
 logger = logging.getLogger(__name__)
 
 
+async def _notify_install_booking_admin(context, lead_id: int, lead: dict, date_str: str, slot: str) -> bool:
+    """Однократно уведомляет администратора о подтверждённом монтаже."""
+    from services.messaging_svc import claim_template_send, confirm_template_send, release_template_send
+    claim_id = None
+    try:
+        normalized_slot = normalize_slot(slot)
+        claim_id = claim_template_send(
+            int(lead.get("telegram_id") or 0),
+            f"install_booked_{date_str}_{normalized_slot}",
+            lead_id=lead_id,
+        )
+        if claim_id is None:
+            return True
+        try:
+            pretty = datetime.strptime(date_str, "%Y-%m-%d").strftime("%d.%m.%Y")
+        except ValueError:
+            pretty = date_str
+        slot_label = INSTALL_SLOT_LABELS.get(normalized_slot, slot)
+        sent = await notify_admin(
+            context.bot,
+            f"🎉 *Клиент согласовал КП, дату и время!*\n\n"
+            f"📞 Заявка #{lead_id}\n"
+            f"👤 {md_escape(lead.get('name') or '—')}\n"
+            f"📞 `{md_escape(lead.get('phone') or '—')}`\n"
+            f"🏠 {md_escape(lead.get('address') or '—')}\n"
+            f"💰 Итого: *{lead.get('final_total') or '—'} BYN*\n"
+            f"📅 *Монтаж:* {pretty}, {slot_label}",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton(f"📞 Открыть заявку #{lead_id}",
+                                      callback_data=f"adm_lead_{lead_id}")]
+            ]),
+        )
+        if sent:
+            confirm_template_send(claim_id)
+            return True
+        release_template_send(claim_id)
+        return False
+    except Exception:
+        if claim_id is not None:
+            try:
+                release_template_send(claim_id)
+            except Exception:
+                logger.exception("install booking notification claim cleanup %s", lead_id)
+        logger.exception("install booking notification %s failed", lead_id)
+        return False
+
 async def lead_start_visit(update, context) -> int:
     return await _lead_start(update, context, kind="visit")
 
@@ -670,6 +716,7 @@ async def install_slot_chosen(update, context) -> int:
                 pretty_existing = datetime.strptime(date_str, "%Y-%m-%d").strftime("%d.%m.%Y")
             except ValueError:
                 pretty_existing = date_str
+            await _notify_install_booking_admin(context, lead_id, lead, date_str, slot)
             await q.edit_message_text(
                 f"✅ Монтаж уже назначен: *{pretty_existing}*, "
                 f"*{INSTALL_SLOT_LABELS.get(normalize_slot(slot), slot)}*.",
@@ -698,18 +745,7 @@ async def install_slot_chosen(update, context) -> int:
         pretty = date_str
     slot_label = INSTALL_SLOT_LABELS.get(slot, slot)
 
-    await notify_admin(
-        context.bot,
-        f"🎉 *Клиент согласовал КП, дату и время!*\n\n"
-        f"📞 Заявка #{lead_id}\n"
-        f"👤 {md_escape(lead.get('name') or '—')}\n"
-        f"📞 `{md_escape(lead.get('phone') or '—')}`\n"
-        f"🏠 {md_escape(lead.get('address') or '—')}\n"
-        f"💰 Итого: *{lead.get('final_total') or '—'} BYN*\n"
-        f"📅 *Монтаж:* {pretty}, {slot_label}",
-        reply_markup=InlineKeyboardMarkup([
-            [InlineKeyboardButton(f"📞 Открыть заявку #{lead_id}",
-                                   callback_data=f"adm_lead_{lead_id}")]]))
+    await _notify_install_booking_admin(context, lead_id, lead, date_str, slot)
 
     confirm = (
         f"✅ Отлично!\n\n"
