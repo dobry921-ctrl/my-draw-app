@@ -100,6 +100,80 @@ def is_date_available_for_install(date_str: str, slot: str | None = None) -> boo
     return True
 
 
+def reserve_install_slot(lead_id: int, telegram_id: int, date_str: str, slot: str) -> bool:
+    """Atomically reserve a free installation slot for the owning client.
+
+    BEGIN IMMEDIATE serializes competing reservations so two callbacks cannot
+    both observe the same slot as free and book it.
+    """
+    try:
+        normalized_date = datetime.strptime(str(date_str), "%Y-%m-%d").strftime("%Y-%m-%d")
+    except (TypeError, ValueError):
+        return False
+    slot_n = normalize_slot(slot)
+    if slot_n not in INSTALL_SLOTS or _is_weekend(normalized_date):
+        return False
+
+    conn = get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        busy = conn.execute(
+            "SELECT is_busy FROM install_calendar WHERE date = ?",
+            (normalized_date,),
+        ).fetchone()
+        if busy and int(busy["is_busy"] or 0) == 1:
+            conn.rollback()
+            return False
+
+        capacity_row = conn.execute(
+            "SELECT capacity FROM install_calendar WHERE date = ?",
+            (normalized_date,),
+        ).fetchone()
+        capacity = int(capacity_row["capacity"]) if capacity_row and capacity_row["capacity"] is not None else int(INSTALL_DAY_CAPACITY)
+
+        used = conn.execute(
+            "SELECT COUNT(*) AS c FROM leads WHERE status = ? AND install_date = ?",
+            (LEAD_SCHEDULED, normalized_date),
+        ).fetchone()["c"]
+        if int(used or 0) >= capacity:
+            conn.rollback()
+            return False
+
+        aliases = {slot_n}
+        for alias, canonical in INSTALL_SLOT_LABELS.items():
+            if canonical == slot_n or alias == slot_n:
+                aliases.update((alias, canonical))
+        placeholders = ",".join("?" for _ in aliases)
+        slot_used = conn.execute(
+            f"""SELECT COUNT(*) AS c FROM leads
+                WHERE status = ? AND install_date = ?
+                  AND install_slot IN ({placeholders})""",
+            [LEAD_SCHEDULED, normalized_date, *aliases],
+        ).fetchone()["c"]
+        if int(slot_used or 0) > 0:
+            conn.rollback()
+            return False
+
+        cur = conn.execute(
+            """UPDATE leads
+               SET status = ?, install_date = ?, install_slot = ?, status_changed_at = ?
+               WHERE id = ? AND telegram_id = ? AND status IN ('accepted', 'scheduled')""",
+            (LEAD_SCHEDULED, normalized_date, slot_n, _now_str(),
+             int(lead_id), int(telegram_id)),
+        )
+        if cur.rowcount != 1:
+            conn.rollback()
+            return False
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        logger.exception("Failed to reserve installation slot for lead %s", lead_id)
+        return False
+    finally:
+        conn.close()
+
+
 def get_available_slots(date_str: str) -> list[str]:
     date_str = str(date_str)[:10]
     if _is_weekend(date_str) or _is_admin_busy(date_str):
