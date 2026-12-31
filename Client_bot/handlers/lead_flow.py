@@ -177,7 +177,6 @@ async def _create_calc_lead_now(update, context, pid: int) -> int:
         address=address,
         time_s=time_s,
         project_json=project_json,
-        kind="calc",
         comment=f"project_id={pid}",
     )
     if not created:
