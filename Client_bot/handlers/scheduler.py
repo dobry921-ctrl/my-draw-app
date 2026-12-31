@@ -197,7 +197,7 @@ async def trial_expiring_reminder(context):
     finally:
         conn.close()
 
-    from services.messaging_svc import claim_template_send, release_template_send
+    from services.messaging_svc import claim_template_send, confirm_template_send, release_template_send
     kb = InlineKeyboardMarkup([
         [InlineKeyboardButton("📞 Вызвать мастера", callback_data="lead_start_visit")],
         [InlineKeyboardButton("🎨 Открыть конструктор", callback_data="client_start")],
@@ -325,7 +325,7 @@ async def before_install_reminders(context):
     """Клиентам: завтра монтаж."""
     from datetime import date, timedelta
     from config import LEAD_SCHEDULED, INSTALL_SLOT_LABELS
-    from services.messaging_svc import get_template, claim_template_send, release_template_send
+    from services.messaging_svc import get_template, claim_template_send, confirm_template_send, release_template_send
     from db import get_conn
     tomorrow = (local_today() + timedelta(days=1)).strftime("%Y-%m-%d")
     conn = get_conn()
