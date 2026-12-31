@@ -2,6 +2,7 @@ import sqlite3
 import logging
 import os
 import shutil
+from pathlib import Path
 from datetime import datetime
 from config import local_now
 
@@ -303,11 +304,15 @@ def init_db():
     logger.info("DB initialized: %s (schema v%s)", DB_PATH, SCHEMA_VERSION)
 
 
+def _sqlite_readonly_uri(path: str) -> str:
+    """Формирует корректный SQLite URI и для Windows-путей, и для POSIX."""
+    return Path(os.path.abspath(path)).as_uri() + "?mode=ro"
+
 def _validate_sqlite_file(path: str) -> None:
     """Проверяет, что файл является целой SQLite-БД."""
     if not os.path.isfile(path) or os.path.getsize(path) == 0:
         raise ValueError(f"Файл базы данных пуст или не существует: {path}")
-    check = sqlite3.connect(f"file:{os.path.abspath(path)}?mode=ro", uri=True)
+    check = sqlite3.connect(_sqlite_readonly_uri(path), uri=True)
     try:
         result = check.execute("PRAGMA integrity_check").fetchone()
         if not result or result[0] != "ok":
@@ -318,7 +323,7 @@ def _validate_sqlite_file(path: str) -> None:
 
 def _validate_application_db(path: str) -> None:
     """Проверяет наличие основных таблиц базы бота."""
-    conn = sqlite3.connect("file:" + os.path.abspath(path) + "?mode=ro", uri=True)
+    conn = sqlite3.connect(_sqlite_readonly_uri(path), uri=True)
     try:
         rows = conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
         tables = {row[0] for row in rows}
@@ -380,7 +385,7 @@ def list_backups(limit: int = 15) -> list:
         return []
     files = []
     for name in sorted(os.listdir(BACKUP_DIR), reverse=True):
-        if not name.endswith(".db"):
+        if not (name.startswith("client_bot_") and name.endswith(".db")):
             continue
         path = os.path.join(BACKUP_DIR, name)
         try:
@@ -424,7 +429,7 @@ def restore_db_from_path(src_path: str) -> str:
     source = target = None
     try:
         source = sqlite3.connect(
-            f"file:{src_path}?mode=ro", uri=True, timeout=30
+            _sqlite_readonly_uri(src_path), uri=True, timeout=30
         )
         target = sqlite3.connect(db_path, timeout=30)
         target.execute("PRAGMA busy_timeout=30000")
