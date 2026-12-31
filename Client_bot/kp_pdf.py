@@ -163,7 +163,7 @@ def generate_kp_pdf(lead: dict, calc: dict) -> BytesIO:
         c.drawString(20 * mm, y - 19 * mm, "   ·   ".join(info_bits))
     c.setFillColor(HexColor("#9a8b78"))
     c.drawString(20 * mm, y - 24.5 * mm,
-                 f"Дата: {datetime.now().strftime('%d.%m.%Y')}    ·    "
+                 f"Дата: {local_now().strftime('%d.%m.%Y')}    ·    "
                  f"Позиций: {len(calc.get('lines') or [])}")
     y -= 38 * mm
 
