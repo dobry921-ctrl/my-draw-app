@@ -772,7 +772,16 @@ async def cb_backup_upload_start(update, context) -> int:
 async def receive_db_upload(update, context) -> int:
     if not _is_admin(update):
         return MENU
-    context.user_data.pop("awaiting_db_upload", None)
+    # Не восстанавливаем БД только потому, что администратор прислал
+    # документ с расширением .db. Загрузка должна быть явно инициирована
+    # кнопкой в меню резервного копирования.
+    if not context.user_data.pop("awaiting_db_upload", False):
+        if update.message:
+            await update.message.reply_text(
+                "Для восстановления сначала нажмите «Загрузить БД» "
+                "в разделе резервного копирования."
+            )
+        return MENU
     doc = update.message.document if update.message else None
     if not doc:
         await update.message.reply_text("Нужен документ .db")
