@@ -4873,6 +4873,7 @@
                 lab.style.cssText = 'color:#fff;font-size:12px;min-width:48px;';
                 const colInp = document.createElement('input');
                 colInp.type = 'color';
+                colInp.dataset.colorRole = String(label || '').toLowerCase();
                 colInp.value = initHex || '#cccccc';
                 colInp.style.cssText = 'width:40px;height:28px;border:none;padding:0;background:transparent;cursor:pointer;';
                 colInp.oninput = function () { onChange(colInp.value); invalidate(); };
@@ -4938,6 +4939,49 @@
                 invalidate();
                 try { if (typeof window.scheduleProjectAutosave === 'function') window.scheduleProjectAutosave(); } catch (e) {}
             });
+
+            // Быстрые варианты напольного покрытия — как в BRIKA:
+            // один PBR-материал, но с тремя понятными оттенками ламината.
+            const floorPresetRow = document.createElement('div');
+            floorPresetRow.className = 'p3d-row';
+            floorPresetRow.style.cssText = 'display:flex;align-items:center;gap:5px;margin-top:3px;padding-left:54px;';
+            const floorPresets = [
+                { label: 'Светлый', color: '#e5d6bd' },
+                { label: 'Дуб', color: '#c9a66b' },
+                { label: 'Тёмный', color: '#76563d' }
+            ];
+            const floorPresetButtons = [];
+            function applyFloorPreset(preset, button) {
+                preferredFloorColor = preset.color;
+                if (floorMat) {
+                    floorMat.color.set(preset.color);
+                    floorMat.needsUpdate = true;
+                }
+                const colorInput = lightPanel.querySelector('input[data-color-role="пол"]');
+                if (colorInput) colorInput.value = preset.color;
+                floorPresetButtons.forEach(function (b) {
+                    const active = b === button;
+                    b.style.borderColor = active ? '#e5c28d' : 'rgba(255,255,255,.22)';
+                    b.style.boxShadow = active ? '0 0 0 1px #e5c28d' : 'none';
+                });
+                invalidate();
+                try { if (typeof window.scheduleProjectAutosave === 'function') window.scheduleProjectAutosave(); } catch (e) {}
+            }
+            floorPresets.forEach(function (preset) {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.textContent = preset.label;
+                b.title = 'Ламинат: ' + preset.label.toLowerCase();
+                b.style.cssText = 'flex:1;min-width:0;padding:5px 4px;border:1px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.08);color:#fff;font-size:10px;line-height:1.1;';
+                b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); applyFloorPreset(preset, b); };
+                floorPresetButtons.push(b);
+                floorPresetRow.appendChild(b);
+            });
+            lightPanel.appendChild(floorPresetRow);
+            if (preferredFloorColor) {
+                const activePreset = floorPresets.find(function (p) { return p.color.toLowerCase() === String(preferredFloorColor).toLowerCase(); });
+                if (activePreset) applyFloorPreset(activePreset, floorPresetButtons[floorPresets.indexOf(activePreset)]);
+            }
 
             // Синхронизировать кнопку подсветки карниза с начальным состоянием
             applyLightKindVisibility();
