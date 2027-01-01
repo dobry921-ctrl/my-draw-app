@@ -5305,6 +5305,8 @@
                 letter: p.letter || String.fromCharCode(65 + i)
             }));
             return {
+                name: c.name || c.room_name || '',
+                room_name: c.room_name || c.name || '',
                 points: pts,
                 sides_cm: (c.sides_cm || []).map(Number),
                 diagonals: c.diagonals || [],
