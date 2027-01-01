@@ -709,5 +709,44 @@ class TestAdminDatabaseUploadGuard(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("awaiting_db_upload", context.user_data)
 
 
+
+class TestPublicViewerUrl(unittest.TestCase):
+    def test_public_viewer_url_opens_read_only_3d_mode(self):
+        from unittest.mock import patch
+        from urllib.parse import parse_qs, urlparse
+        from helpers import build_restore_url
+
+        project_json = (
+            '{"type":"drawing_set","ceilings":[{"pts":'
+            '[[0,0],[400,0],[400,300],[0,300]],'
+            '"s":[400,300,400,300]}]}'
+        )
+        with patch("helpers.WEBAPP_URL", "https://example.test/draw.html"):
+            url = build_restore_url(project_json, viewer=True)
+
+        params = parse_qs(urlparse(url).query)
+        self.assertEqual(params.get("viewer"), ["1"])
+        self.assertEqual(params.get("open3d"), ["1"])
+        self.assertEqual(params.get("mode"), ["edit"])
+
+    def test_regular_restore_url_does_not_enable_public_viewer(self):
+        from unittest.mock import patch
+        from urllib.parse import parse_qs, urlparse
+        from helpers import build_restore_url
+
+        project_json = (
+            '{"type":"drawing_set","ceilings":[{"pts":'
+            '[[0,0],[400,0],[400,300],[0,300]],'
+            '"s":[400,300,400,300]}]}'
+        )
+        with patch("helpers.WEBAPP_URL", "https://example.test/draw.html"):
+            url = build_restore_url(project_json, open3d=True)
+
+        params = parse_qs(urlparse(url).query)
+        self.assertEqual(params.get("open3d"), ["1"])
+        self.assertNotIn("viewer", params)
+
+
+
 if __name__ == "__main__":
     unittest.main()
