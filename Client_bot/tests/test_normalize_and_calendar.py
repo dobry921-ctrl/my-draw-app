@@ -679,5 +679,27 @@ class TestDatabaseBackup(unittest.TestCase):
                 db.DB_PATH, db.BACKUP_DIR = old_db_path, old_backup_dir
 
 
+class TestAdminDatabaseUploadGuard(unittest.IsolatedAsyncioTestCase):
+    async def test_database_upload_requires_explicit_menu_action(self):
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+        from handlers.admin_cmd import receive_db_upload
+
+        reply_text = AsyncMock()
+        update = SimpleNamespace(
+            effective_user=SimpleNamespace(id=1),
+            message=SimpleNamespace(document=SimpleNamespace(file_name="backup.db"),
+                                     reply_text=reply_text),
+        )
+        context = SimpleNamespace(user_data={})
+
+        result = await receive_db_upload(update, context)
+
+        self.assertEqual(result, 0)
+        reply_text.assert_awaited_once()
+        self.assertIn("сначала нажмите", reply_text.await_args.args[0].lower())
+        self.assertNotIn("awaiting_db_upload", context.user_data)
+
+
 if __name__ == "__main__":
     unittest.main()
