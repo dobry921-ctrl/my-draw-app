@@ -179,14 +179,16 @@ async def order_open_project(update, context) -> int:
     if not pj:
         await q.message.reply_text("Нет проекта."); return MENU
 
-    url = build_restore_url(pj, open3d=True, viewer=True)
+    from telegram import WebAppInfo
+    edit_url = build_restore_url(pj, open3d=True)
+    viewer_url = build_restore_url(pj, open3d=True, viewer=True)
     kb = InlineKeyboardMarkup([[
-        InlineKeyboardButton("👁 Открыть 3D-просмотр для клиента", url=url)
+        InlineKeyboardButton("✏️ Редактор", web_app=WebAppInfo(url=edit_url)),
+        InlineKeyboardButton("🔗 Ссылка клиенту", url=viewer_url),
     ]])
     msg = await q.message.reply_text(
-        f"Подготовлена отдельная ссылка для просмотра заказа #{lead_id}. "
-        "Она открывает только 3D-презентацию без инструментов редактора. "
-        "Ссылку можно переслать заказчику.",
+        f"Проект заказа #{lead_id}. Редактор доступен вам, отдельную ссылку "
+        "для просмотра можно переслать заказчику.",
         reply_markup=kb)
     from helpers import remember_msg
     remember_msg(context, msg, is_rk=False)
