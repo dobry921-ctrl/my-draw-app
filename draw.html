@@ -7657,6 +7657,8 @@ function getCurrentCeilingPayload() {
     if (closeButton) closeButton.remove();
     const estimateButton = document.querySelector('#client-preview-footer button[onclick*="requestEstimateFromMaster"]');
     if (estimateButton) estimateButton.remove();
+    const duplicateSaveButton = document.querySelector('#client-preview-footer button[onclick="downloadClientPreview()"]');
+    if (duplicateSaveButton) duplicateSaveButton.remove();
 
     // A public link must never return the visitor to the editable drawing.
     window.closeClientPreview = function () {};
