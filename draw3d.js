@@ -4026,7 +4026,30 @@
                 if (typeof invalidate === 'function') invalidate();
             }
 
-            buildFurniture().catch(function (e) {
+            buildFurniture().then(function () {
+                // GLB-мебель загружается асинхронно и часто появляется уже после
+                // первоначальной сборки shadow map. Подключаем её к теням отдельно,
+                // иначе диван и стол визуально «висят» над полом без контактных теней.
+                if (!isMobile3d) {
+                    let furnitureShadowCasters = 0;
+                    furnitureGroup.traverse(function (obj) {
+                        if (!obj.isMesh || !obj.geometry || furnitureShadowCasters >= 36) return;
+                        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+                        const opaque = mats.some(function (m) {
+                            return m && !m.transparent && (m.opacity == null || m.opacity > 0.96);
+                        });
+                        if (!opaque || (obj.userData && (obj.userData.noShadow || obj.userData.isGlow))) return;
+                        obj.castShadow = true;
+                        obj.receiveShadow = true;
+                        furnitureShadowCasters++;
+                    });
+                    if (furnitureShadowCasters) {
+                        renderer.shadowMap.needsUpdate = true;
+                        if (typeof invalidate === 'function') invalidate();
+                    }
+                    console.info('[DobryMaster 3D] furniture shadow casters:', furnitureShadowCasters);
+                }
+            }).catch(function (e) {
                 console.warn('buildFurniture failed', e);
                 showToast('Мебель: ' + (e && e.message ? e.message : 'ошибка'), 3500);
             });
