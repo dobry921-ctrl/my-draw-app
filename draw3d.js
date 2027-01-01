@@ -581,7 +581,10 @@
             const c2d = document.getElementById('client-preview-canvas');
             const d3 = document.getElementById('client-preview-3d');
             const hostWrap = document.getElementById('client-preview-host');
-            if (title) title.textContent = _clientPreviewMode === '3d' ? '3D для клиента (вид снизу)' : '2D план для клиента';
+            const isPublicViewer = new URLSearchParams(window.location.search || '').get('viewer') === '1';
+            if (title) title.textContent = isPublicViewer
+                ? 'APEX · Просмотр проекта'
+                : (_clientPreviewMode === '3d' ? '3D для клиента (вид снизу)' : '2D план для клиента');
             if (ov) {
                 ov.style.display = 'flex';
                 ov.style.flexDirection = 'column';
