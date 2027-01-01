@@ -3875,6 +3875,11 @@
                     showToast('Загрузка мебели…', 2000);
                     function loadSceneFurniture(key) {
                         return loadGltfWithFallback(ASSET_NAMES[key], ROOM_STUDIO_MODEL_CANDIDATES)
+                            .then(function (root) {
+                                root.userData = root.userData || {};
+                                root.userData.apexFrontPositiveZ = true;
+                                return root;
+                            })
                             .catch(function (primaryError) {
                                 console.warn('[APEX] Room Studio model fallback:', key, primaryError);
                                 return loadGltfWithFallback(LEGACY_ASSET_NAMES[key]);
@@ -3988,7 +3993,9 @@
                     if (models.tv) {
                         try {
                             var tvRoot = prepareModel(models.tv, tvW + 0.45, 0.55, 1.85);
-                            tvRoot.rotation.y = tAng + Math.PI;
+                            // Новая интерьерная библиотека ориентирована лицом по +Z.
+                            // Для старой TV-модели сохраняем прежний разворот.
+                            tvRoot.rotation.y = tAng + (models.tv.userData && models.tv.userData.apexFrontPositiveZ ? 0 : Math.PI);
                             tvRoot.position.set(tMidX + tnx * 0.18, 0, tMidZ + tnz * 0.18);
                             snapObjectToFloor(tvRoot);
                             furnitureGroup.add(tvRoot);
