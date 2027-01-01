@@ -954,7 +954,9 @@ def _compact_ceiling_to_edit(c: dict) -> dict:
                     fx.get("track_module_type") or fx.get("module_type") or "spot"
                 )
             fixtures.append(fixture)
-    return {"points": points, "sides_cm": sides_cm, "diagonals": diagonals,
+    return {"name": c.get("name") or c.get("room_name") or "",
+            "room_name": c.get("room_name") or c.get("name") or "",
+            "points": points, "sides_cm": sides_cm, "diagonals": diagonals,
             "material_type": material, "material_color": color,
             "profiles": profiles, "fixtures": fixtures, "unit": "m"}
 
