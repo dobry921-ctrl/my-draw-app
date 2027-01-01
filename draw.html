@@ -973,7 +973,6 @@
         <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:#111;color:#fff;z-index:2;">
             <span id="client-preview-title" style="font-weight:bold;font-size:0.95rem;">Превью для клиента</span>
             <div style="display:flex;gap:8px;">
-                <button type="button" class="btn btn-accent" style="padding:6px 9px;font-size:0.72rem;" onclick="startDobryPhotoRender()">✨ Фоторендер</button>
                 <button type="button" class="btn btn-outline" style="padding:6px 10px;color:#fff;border-color:#666;" onclick="downloadClientPreview()">💾 Сохранить</button>
                 <button type="button" class="btn btn-success" style="padding:6px 10px;" onclick="closeClientPreview()">✕ Закрыть</button>
             </div>
@@ -7611,6 +7610,57 @@ function getCurrentCeilingPayload() {
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
  window.updateClientGuide=update;
+})();
+</script>
+
+<script>
+/* APEX public customer viewer: read-only presentation over the existing project payload. */
+(function () {
+    const params = new URLSearchParams(window.location.search || '');
+    if (params.get('viewer') !== '1') return;
+
+    document.documentElement.classList.add('apex-public-viewer');
+    document.title = 'APEX · Просмотр проекта';
+    const style = document.createElement('style');
+    style.textContent = `
+        html.apex-public-viewer, html.apex-public-viewer body {
+            width:100%;height:100%;overflow:hidden;background:#0b0d12!important;
+        }
+        html.apex-public-viewer #top-bar,
+        html.apex-public-viewer #client-progress,
+        html.apex-public-viewer #canvas-container,
+        html.apex-public-viewer .bottom-panel,
+        html.apex-public-viewer #float-menu-btn,
+        html.apex-public-viewer #saved-chip,
+        html.apex-public-viewer #drawing-metrics,
+        html.apex-public-viewer #close-btn,
+        html.apex-public-viewer #toast {
+            display:none!important;
+        }
+        html.apex-public-viewer #client-preview-overlay {
+            position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;
+            z-index:99999!important;background:#0b0d12!important;
+        }
+        html.apex-public-viewer #client-preview-overlay > div:first-child button[onclick="closeClientPreview()"],
+        html.apex-public-viewer #client-preview-footer button[onclick*="requestEstimateFromMaster"] {
+            display:none!important;
+        }
+        html.apex-public-viewer #client-preview-title {
+            font-size:14px!important;letter-spacing:.02em;
+        }
+    `;
+    document.head.appendChild(style);
+
+    const title = document.getElementById('client-preview-title');
+    if (title) title.textContent = 'APEX · Просмотр проекта';
+    const closeButton = document.querySelector('#client-preview-overlay button[onclick="closeClientPreview()"]');
+    if (closeButton) closeButton.remove();
+    const estimateButton = document.querySelector('#client-preview-footer button[onclick*="requestEstimateFromMaster"]');
+    if (estimateButton) estimateButton.remove();
+
+    // A public link must never return the visitor to the editable drawing.
+    window.closeClientPreview = function () {};
+    window.requestEstimateFromMaster = function () {};
 })();
 </script>
 </body>
