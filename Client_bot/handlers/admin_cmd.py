@@ -798,11 +798,15 @@ async def receive_db_upload(update, context) -> int:
         )
         return MENU
     import os
+    import tempfile
     tmp = None
     try:
         from config import BACKUP_DIR
         os.makedirs(BACKUP_DIR, exist_ok=True)
-        tmp = os.path.join(BACKUP_DIR, f"_upload_{doc.file_id[:16]}.db")
+        # Не используем Telegram file_id в имени файла: это внешний
+        # идентификатор, а имя временного файла генерирует сама ОС.
+        fd, tmp = tempfile.mkstemp(prefix="_upload_", suffix=".db", dir=BACKUP_DIR)
+        os.close(fd)
         tg_file = await context.bot.get_file(doc.file_id)
         await tg_file.download_to_drive(tmp)
         # Telegram metadata is not a security boundary: verify actual bytes too.
@@ -813,9 +817,11 @@ async def receive_db_upload(update, context) -> int:
         log_action(update.effective_user, f"восстановил БД из {name}", role="admin")
         await update.message.reply_text(
             "✅ База восстановлена. Рекомендуется перезапустить бота.")
-    except Exception as e:
-        logger.exception("restore db: %s", e)
-        await update.message.reply_text(f"❌ Ошибка: {e}")
+    except Exception:
+        logger.exception("Не удалось восстановить загруженную БД")
+        await update.message.reply_text(
+            "❌ Не удалось восстановить базу. Проверьте файл и целостность SQLite; "
+            "подробности записаны в журнал.")
     finally:
         if tmp and os.path.isfile(tmp):
             try:
