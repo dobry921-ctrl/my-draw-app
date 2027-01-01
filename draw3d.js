@@ -1472,10 +1472,12 @@
             const floorMat = new THREE.MeshStandardMaterial({
                 map: floorTexActive,
                 color: preferredFloorColor ? new THREE.Color(preferredFloorColor) : (usePbrFloor ? 0xffffff : new THREE.Color(0xc9a66b)),
+                // Дерево — диэлектрик, а не металл. ARM-карта хранит AO в R
+                // и roughness в G; её нельзя одновременно подключать как metalnessMap.
                 roughness: usePbrFloor ? 1.0 : 0.82,
-                metalness: usePbrFloor ? 1.0 : 0.0,
+                metalness: 0.0,
                 roughnessMap: usePbrFloor ? pbrFloorMaps.arm : null,
-                metalnessMap: usePbrFloor ? pbrFloorMaps.arm : null,
+                metalnessMap: null,
                 aoMap: usePbrFloor ? pbrFloorMaps.arm : null,
                 aoMapIntensity: usePbrFloor ? 0.5 : 1.0,
                 normalMap: usePbrFloor ? pbrFloorMaps.normal : null,
@@ -1534,10 +1536,12 @@
             const wallMat = new THREE.MeshStandardMaterial({
                 map: wallTexture,
                 color: preferredWallColor ? parseInt(String(preferredWallColor).replace('#', ''), 16) : 0xc8cacd,
+                // Штукатурка тоже диэлектрик. ARM-карта используется только
+                // для AO (R) и шероховатости (G), без ложного металлического блеска.
                 roughness: pbrWallMaps ? 1.0 : 0.94,
-                metalness: pbrWallMaps ? 1.0 : 0.0,
+                metalness: 0.0,
                 roughnessMap: pbrWallMaps ? pbrWallMaps.arm : null,
-                metalnessMap: pbrWallMaps ? pbrWallMaps.arm : null,
+                metalnessMap: null,
                 aoMap: pbrWallMaps ? pbrWallMaps.arm : null,
                 aoMapIntensity: pbrWallMaps ? 0.5 : 1.0,
                 normalMap: pbrWallMaps ? pbrWallMaps.normal : null,
