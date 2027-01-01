@@ -959,7 +959,7 @@ def _compact_ceiling_to_edit(c: dict) -> dict:
             "profiles": profiles, "fixtures": fixtures, "unit": "m"}
 
 
-def build_restore_url(project_json_str: str, open3d: bool = False) -> str:
+def build_restore_url(project_json_str: str, open3d: bool = False, viewer: bool = False) -> str:
     if not WEBAPP_URL or not project_json_str: return WEBAPP_URL or ""
     try: data = json.loads(project_json_str)
     except Exception: return WEBAPP_URL
@@ -992,8 +992,10 @@ def build_restore_url(project_json_str: str, open3d: bool = False) -> str:
     b64 = base64.urlsafe_b64encode(compressed).decode("ascii").rstrip("=")
     parsed = urlparse(WEBAPP_URL)
     extra = [("mode", "edit"), ("oid", "client"), ("d", b64)]
-    if open3d:
+    if open3d or viewer:
         extra.append(("open3d", "1"))
+    if viewer:
+        extra.append(("viewer", "1"))
     return _url_with_catalog(parsed, extra)
 
 
