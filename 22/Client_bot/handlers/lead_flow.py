@@ -622,6 +622,12 @@ async def install_date_chosen(update, context) -> int:
         # Callback IDs are user-controlled. Never let one client change another
         # client's lead by guessing or reusing its numeric identifier.
         await q.message.reply_text("Заявка не найдена."); return MENU
+    if lead.get("status") != "accepted":
+        await q.message.reply_text(
+            "Выбор даты больше недоступен: статус заявки уже изменился. "
+            "Дождитесь актуального предложения от мастера."
+        )
+        return MENU
 
     if not is_date_available_for_install(date_str):
         try:
@@ -732,7 +738,7 @@ async def install_slot_chosen(update, context) -> int:
                 pretty_existing = datetime.strptime(date_str, "%Y-%m-%d").strftime("%d.%m.%Y")
             except ValueError:
                 pretty_existing = date_str
-            await _notify_install_booking_admin(context, lead_id, lead, date_str, slot)
+            # Повторный callback не должен дублировать уведомление админу.
             await q.edit_message_text(
                 f"✅ Монтаж уже назначен: *{pretty_existing}*, "
                 f"*{INSTALL_SLOT_LABELS.get(normalize_slot(slot), slot)}*.",
