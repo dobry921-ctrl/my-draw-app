@@ -588,6 +588,21 @@ class TestDatabaseBackup(unittest.TestCase):
             self.assertTrue(uri.startswith("file:"))
             self.assertTrue(uri.endswith("?mode=ro"))
 
+    def test_application_db_validation_supports_spaces_and_unicode_path(self):
+        import sqlite3
+        import db
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "папка с пробелами", "резервная база.db")
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            conn = sqlite3.connect(path)
+            conn.execute("CREATE TABLE clients (telegram_id INTEGER PRIMARY KEY, status TEXT, first_seen_at TEXT NOT NULL)")
+            conn.execute("CREATE TABLE leads (id INTEGER PRIMARY KEY, telegram_id INTEGER NOT NULL, status TEXT, created_at TEXT NOT NULL)")
+            conn.execute("CREATE TABLE client_projects (id INTEGER PRIMARY KEY, telegram_id INTEGER NOT NULL, project_json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)")
+            conn.commit()
+            conn.close()
+            db._validate_sqlite_file(path)
+            db._validate_application_db(path)
+
     def test_restore_rejects_non_bot_database_without_touching_live_db(self):
         import sqlite3
         import db
