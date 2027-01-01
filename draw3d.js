@@ -2729,12 +2729,18 @@
 
             // ===== Общие загрузчики GLB (Draco) — мебель + люстра =====
                         const FURNITURE_ASSET_CANDIDATES = (function () {
-                // Только быстрые рабочие CDN (без локальных 404 в Telegram)
+                // Совместимость со старыми пользовательскими моделями и текстурами.
                 return [
                     'https://dobry921-ctrl.github.io/my-draw-app/models/',
                     'https://cdn.jsdelivr.net/gh/dobry921-ctrl/my-draw-app@main/models/'
                 ];
             })();
+            // Компактная интерьерная библиотека APEX (Apache-2.0).
+            // Она загружается первой; тяжёлые старые GLB остаются резервом.
+            const ROOM_STUDIO_MODEL_CANDIDATES = [
+                'https://dobry921-ctrl.github.io/my-draw-app/scene-engine/room-assets/models/',
+                'https://cdn.jsdelivr.net/gh/dobry921-ctrl/my-draw-app@main/scene-engine/room-assets/models/'
+            ];
             var _gltfLoaderShared = null;
             var _glbSceneCache = window._apexGlbCache || (window._apexGlbCache = {});
             var _glbInflight = window._apexGlbInflight || (window._apexGlbInflight = {});
@@ -2757,7 +2763,7 @@
                 _gltfLoaderShared = loader;
                 return loader;
             }
-            function loadGltfWithFallback(fileName) {
+            function loadGltfWithFallback(fileName, basesOverride) {
                 if (_glbSceneCache[fileName]) {
                     try {
                         return Promise.resolve(_glbSceneCache[fileName].clone(true));
@@ -2776,7 +2782,9 @@
                 } catch (eL) {
                     return Promise.reject(eL);
                 }
-                var bases = FURNITURE_ASSET_CANDIDATES.slice();
+                var bases = Array.isArray(basesOverride) && basesOverride.length
+                    ? basesOverride.slice()
+                    : FURNITURE_ASSET_CANDIDATES.slice();
                 var i = 0;
                 function loadOne(url) {
                     return new Promise(function (resolve, reject) {
@@ -3649,12 +3657,18 @@
             scene.add(furnitureGroup);
 
             var ASSET_NAMES = {
+                sofa: 'seoul-sofa.glb',
+                table: 'seoul-coffee-table.glb',
+                rug: 'seoul-rug.glb',
+                tv: 'seoul-tv-console.glb',
+                painting: 'wall-art.png',
+                tvAd: 'tv-ad.jpg'
+            };
+            var LEGACY_ASSET_NAMES = {
                 sofa: 'sofa.glb',
                 table: 'stol-v1.glb',
                 rug: 'kover-v1.glb',
-                tv: 'TV-v1.glb',
-                painting: 'wall-art.png',
-                tvAd: 'tv-ad.jpg'
+                tv: 'TV-v1.glb'
             };
 
             function _sharpenTex(tex) {
@@ -3859,11 +3873,18 @@
                 var paintingTex = null, tvAdTex = null;
                 try {
                     showToast('Загрузка мебели…', 2000);
+                    function loadSceneFurniture(key) {
+                        return loadGltfWithFallback(ASSET_NAMES[key], ROOM_STUDIO_MODEL_CANDIDATES)
+                            .catch(function (primaryError) {
+                                console.warn('[APEX] Room Studio model fallback:', key, primaryError);
+                                return loadGltfWithFallback(LEGACY_ASSET_NAMES[key]);
+                            });
+                    }
                     var results = await Promise.allSettled([
-                        loadGltfWithFallback(ASSET_NAMES.sofa),
-                        loadGltfWithFallback(ASSET_NAMES.table),
-                        loadGltfWithFallback(ASSET_NAMES.rug),
-                        loadGltfWithFallback(ASSET_NAMES.tv),
+                        loadSceneFurniture('sofa'),
+                        loadSceneFurniture('table'),
+                        loadSceneFurniture('rug'),
+                        loadSceneFurniture('tv'),
                         loadTextureWithFallback(ASSET_NAMES.painting),
                         loadTextureWithFallback(ASSET_NAMES.tvAd)
                     ]);
