@@ -206,7 +206,8 @@ def main():
     print("=" * 60)
     print()
 
-    app.run_polling(allowed_updates=Update.ALL_TYPES, drop_pending_updates=True)
+    # Не выбрасываем очередь Telegram при перезапуске: в ней могут быть заявки клиентов.
+    app.run_polling(allowed_updates=Update.ALL_TYPES, drop_pending_updates=False)
 
 
 if __name__ == "__main__":
