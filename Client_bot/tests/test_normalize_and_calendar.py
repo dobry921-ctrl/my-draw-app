@@ -18,6 +18,14 @@ os.environ["DB_PATH"] = _db_path
 
 
 class TestNormalize(unittest.TestCase):
+    def test_env_example_does_not_override_legacy_database_detection(self):
+        env_example = os.path.join(ROOT, ".env.example")
+        with open(env_example, "r", encoding="utf-8") as file:
+            active_db_paths = [
+                line.strip() for line in file
+                if line.strip().startswith("DB_PATH=")
+            ]
+        self.assertEqual(active_db_paths, [])
     def test_normalize_ceiling(self):
         from project_normalize import normalize_project_payload, validate_project
         raw = {"type": "drawing_set", "ceilings": [{"points": [[0, 0], [4, 0], [4, 3], [0, 3]],
