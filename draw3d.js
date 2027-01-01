@@ -570,6 +570,36 @@
             });
         }
 
+        function ensurePublicViewerRoomSelector(overlay) {
+            if (!overlay || !Array.isArray(completedCeilings) || completedCeilings.length < 2) return;
+            const header = overlay.firstElementChild;
+            if (!header || header.querySelector('#apex-viewer-room-select')) return;
+
+            const select = document.createElement('select');
+            select.id = 'apex-viewer-room-select';
+            select.setAttribute('aria-label', 'Выбрать комнату');
+            select.style.cssText = 'max-width:min(38vw,260px);min-width:105px;padding:7px 9px;border:1px solid #596579;border-radius:8px;background:#202733;color:#fff;font-size:12px;';
+            completedCeilings.forEach(function (ceiling, index) {
+                const option = document.createElement('option');
+                option.value = String(index);
+                option.textContent = (ceiling && (ceiling.name || ceiling.room_name)) || ('Комната ' + (index + 1));
+                select.appendChild(option);
+            });
+            select.value = String(Math.max(0, Number(editCeilingIndex) || 0));
+            select.addEventListener('change', async function () {
+                const index = Number(select.value);
+                if (!Number.isInteger(index) || !completedCeilings[index]) return;
+                try {
+                    loadCeilingIntoEditor(index);
+                    await showClientPreview('3d');
+                } catch (error) {
+                    show3DPreviewError(error && error.message ? error.message : 'Не удалось открыть комнату');
+                }
+            });
+            const actionGroup = header.children[1] || null;
+            header.insertBefore(select, actionGroup);
+        }
+
         async function showClientPreview(mode) {
             if (!ensurePointsForPreview()) {
                 showToast('Сначала постройте контур потолка', 2500);
@@ -585,6 +615,7 @@
             if (title) title.textContent = isPublicViewer
                 ? 'APEX · Просмотр проекта'
                 : (_clientPreviewMode === '3d' ? '3D для клиента (вид снизу)' : '2D план для клиента');
+            if (isPublicViewer) ensurePublicViewerRoomSelector(ov);
             if (ov) {
                 ov.style.display = 'flex';
                 ov.style.flexDirection = 'column';
