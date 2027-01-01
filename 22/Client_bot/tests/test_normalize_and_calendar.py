@@ -717,7 +717,7 @@ class TestPublicViewerUrl(unittest.TestCase):
         from helpers import build_restore_url
 
         project_json = (
-            '{"type":"drawing_set","ceilings":[{"pts":'
+            '{"type":"drawing_set","ceilings":[{"name":"Гостиная","pts":'
             '[[0,0],[400,0],[400,300],[0,300]],'
             '"s":[400,300,400,300]}]}'
         )
@@ -728,6 +728,13 @@ class TestPublicViewerUrl(unittest.TestCase):
         self.assertEqual(params.get("viewer"), ["1"])
         self.assertEqual(params.get("open3d"), ["1"])
         self.assertEqual(params.get("mode"), ["edit"])
+        import base64
+        import json
+        import zlib
+        restored = json.loads(zlib.decompress(
+            base64.urlsafe_b64decode(params["d"][0] + "===")
+        ))
+        self.assertEqual(restored["ceilings"][0]["name"], "Гостиная")
 
     def test_regular_restore_url_does_not_enable_public_viewer(self):
         from unittest.mock import patch
