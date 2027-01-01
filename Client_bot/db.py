@@ -321,7 +321,7 @@ def _validate_sqlite_file(path: str) -> None:
 
 def _validate_application_db(path: str) -> None:
     """Проверяет таблицы и обязательные поля базы именно этого бота."""
-    conn = sqlite3.connect("file:" + os.path.abspath(path) + "?mode=ro", uri=True)
+    conn = sqlite3.connect(_sqlite_readonly_uri(path), uri=True)
     try:
         tables = {
             row[0] for row in conn.execute(
