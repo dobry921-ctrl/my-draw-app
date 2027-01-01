@@ -1053,7 +1053,9 @@
                     pbrLoader.loadAsync(pbrRoot + 'wall-normal.jpg'),
                     pbrLoader.loadAsync(pbrRoot + 'environment-day.jpg'),
                     pbrLoader.loadAsync(pbrRoot + 'environment-night.jpg'),
-                    pbrLoader.loadAsync('./scene-engine/room-assets/textures/plaster-color.png')
+                    pbrLoader.loadAsync('./scene-engine/room-assets/textures/plaster-color.png'),
+                    pbrLoader.loadAsync('./scene-engine/room-assets/textures/plaster-normal.png'),
+                    pbrLoader.loadAsync('./scene-engine/room-assets/textures/plaster-roughness.png')
                 ]);
                 const floorAlbedo = loadedPbr[0];
                 const floorArm = loadedPbr[1];
@@ -1063,6 +1065,8 @@
                 const envDaySource = loadedPbr[5];
                 const envNightSource = loadedPbr[6];
                 const wallAlbedo = loadedPbr[7];
+                const wallNormalMap = loadedPbr[8];
+                const wallRoughnessMap = loadedPbr[9];
                 function tunePbrTexture(texture, isColor) {
                     texture.wrapS = THREE.RepeatWrapping;
                     texture.wrapT = THREE.RepeatWrapping;
@@ -1074,7 +1078,7 @@
                     else if (!isColor && THREE.LinearEncoding !== undefined) texture.encoding = THREE.LinearEncoding;
                     texture.needsUpdate = true;
                 }
-                [floorAlbedo, floorArm, floorNormal, wallArm, wallNormal, wallAlbedo].forEach(function (t, i) {
+                [floorAlbedo, floorArm, floorNormal, wallArm, wallNormal, wallAlbedo, wallNormalMap, wallRoughnessMap].forEach(function (t, i) {
                     tunePbrTexture(t, i === 0 || i === 5);
                 });
                 floorAlbedo.userData = floorAlbedo.userData || {};
@@ -1082,7 +1086,7 @@
                 floorAlbedo.userData.tileMetersX = 1.5;
                 floorAlbedo.userData.tileMetersZ = 1.5;
                 pbrFloorMaps = { albedo: floorAlbedo, arm: floorArm, normal: floorNormal };
-                pbrWallMaps = { albedo: wallAlbedo, arm: wallArm, normal: wallNormal };
+                pbrWallMaps = { albedo: wallAlbedo, ao: wallArm, normal: wallNormalMap, roughness: wallRoughnessMap };
 
                 envDaySource.mapping = THREE.EquirectangularReflectionMapping;
                 envNightSource.mapping = THREE.EquirectangularReflectionMapping;
@@ -1544,9 +1548,9 @@
                 // для AO (R) и шероховатости (G), без ложного металлического блеска.
                 roughness: pbrWallMaps ? 1.0 : 0.94,
                 metalness: 0.0,
-                roughnessMap: pbrWallMaps ? pbrWallMaps.arm : null,
+                roughnessMap: pbrWallMaps ? pbrWallMaps.roughness : null,
                 metalnessMap: null,
-                aoMap: pbrWallMaps ? pbrWallMaps.arm : null,
+                aoMap: pbrWallMaps ? pbrWallMaps.ao : null,
                 aoMapIntensity: pbrWallMaps ? 0.5 : 1.0,
                 normalMap: pbrWallMaps ? pbrWallMaps.normal : null,
                 // Более читаемая фактура штукатурки без пластикового блеска.
