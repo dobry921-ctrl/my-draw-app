@@ -2675,8 +2675,8 @@
             scene.add(ambientLight);
             scene.add(hemiLight);
             const envLights = [
-                { light: ambientLight, day: 0.34, night: 0.11 },
-                { light: hemiLight, day: 0.24, night: 0.09 }
+                { light: ambientLight, day: 0.34, night: 0.015 },
+                { light: hemiLight, day: 0.24, night: 0.025 }
             ];
             // окно/солнце уже в сцене — соберём PointLight/Directional у окна ниже через tag
             scene.traverse(function (obj) {
