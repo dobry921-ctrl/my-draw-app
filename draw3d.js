@@ -6282,7 +6282,7 @@ async function captureCeilingPhotoForKP() {
                 renderer.domElement.style.width = '100%';
                 renderer.domElement.style.height = '100%';
                 disposePost();
-                const usePostR = !isMobile3d;
+                const usePostR = false; // сохраняем прямой рендер и после resize: не возвращаем тяжёлую постобработку на ПК
                 post = usePostR ? createPost(w2, h2) : null;
                 invalidate();
             };
