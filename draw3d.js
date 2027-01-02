@@ -4630,7 +4630,22 @@
                     if (window._p3dQuickKindIcons) Object.keys(window._p3dQuickKindIcons).forEach(function(k) { const b=window._p3dQuickKindIcons[k]; if(b) b.style.opacity=lightKindState[k] ? '1':'0.45'; });
                 } catch (e) {}
             }
-            function applyDobryPreset(preset, isComparisonStep) {
+            let presentationTimer = null;
+            let presentationActive = false;
+            let presentationButton = null;
+            function stopLightPresentation(restorePreset) {
+                if (presentationTimer) { clearTimeout(presentationTimer); presentationTimer = null; }
+                const wasActive = presentationActive;
+                presentationActive = false;
+                if (presentationButton) presentationButton.textContent = '▶ Показать потолок';
+                if (wasActive && restorePreset) applyDobryPreset(restorePreset, true, true);
+            }
+            function applyDobryPreset(preset, isComparisonStep, isPresentationStep) {
+                if (presentationActive && !isPresentationStep) {
+                    if (presentationTimer) { clearTimeout(presentationTimer); presentationTimer = null; }
+                    presentationActive = false;
+                    if (presentationButton) presentationButton.textContent = '▶ Показать потолок';
+                }
                 const allowed = ['day','cozy','spots','lines','floating'];
                 if (allowed.indexOf(preset) < 0) preset = 'day';
                 if (!isComparisonStep && comparingBaseline) {
@@ -4656,7 +4671,9 @@
                 applyLightKindVisibility();
                 syncPresetControls();
                 invalidate();
-                try { if (typeof window.scheduleProjectAutosave === 'function') window.scheduleProjectAutosave(); } catch (e) {}
+                if (!isPresentationStep) {
+                    try { if (typeof window.scheduleProjectAutosave === 'function') window.scheduleProjectAutosave(); } catch (e) {}
+                }
             }
             [
                 { k: 'day', label: '☀️ Дневной' },
@@ -4691,6 +4708,42 @@
                 }
             };
             lightPanel.appendChild(compareButton);
+
+            // Автоматическая короткая презентация: демонстрирует только реально
+            // созданные в проекте сценарии и в конце возвращает выбранное состояние.
+            presentationButton = document.createElement('button');
+            presentationButton.type = 'button';
+            presentationButton.textContent = '▶ Показать потолок';
+            presentationButton.style.cssText = 'margin-top:5px;padding:9px 10px;border:1px solid rgba(255,255,255,.42);border-radius:10px;background:linear-gradient(135deg,rgba(20,105,125,.96),rgba(35,65,105,.96));color:#fff;font-size:12px;font-weight:700;box-shadow:0 3px 12px rgba(0,0,0,.24);';
+            presentationButton.onclick = function (e) {
+                e.preventDefault(); e.stopPropagation();
+                if (presentationActive) {
+                    const restore = presentationRestorePreset;
+                    stopLightPresentation(restore);
+                    return;
+                }
+                presentationRestorePreset = window._dobryDesignPreset || 'day';
+                presentationActive = true;
+                presentationButton.textContent = '■ Остановить показ';
+                const sequence = ['day', 'cozy', 'spots', 'lines', 'floating'];
+                let step = 0;
+                function showNext() {
+                    if (!presentationActive) return;
+                    if (step >= sequence.length) {
+                        const restore = presentationRestorePreset;
+                        stopLightPresentation(restore);
+                        return;
+                    }
+                    applyDobryPreset(sequence[step], true, true);
+                    presentationButton.textContent = '■ Стоп · ' + (step + 1) + '/' + sequence.length;
+                    step++;
+                    presentationTimer = setTimeout(showNext, 2300);
+                }
+                showNext();
+            };
+            let presentationRestorePreset = 'day';
+            lightPanel.appendChild(presentationButton);
+
             window._dobryApplyScenePreset = applyDobryPreset;
             // Use a preset selected in the welcome/gallery only for the visualization.
             const initialPreset = window._dobryDesignPreset || 'day';
@@ -6320,6 +6373,8 @@ async function captureCeilingPhotoForKP() {
 
             _threeDrag = {
                 cleanup() {
+                    if (presentationTimer) { clearTimeout(presentationTimer); presentationTimer = null; }
+                    presentationActive = false;
                     window.removeEventListener('resize', onResize);
                     window.removeEventListener('orientationchange', onResize);
                     try { if (_ro) _ro.disconnect(); } catch (e) {}
