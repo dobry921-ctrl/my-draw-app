@@ -2675,8 +2675,8 @@
             scene.add(ambientLight);
             scene.add(hemiLight);
             const envLights = [
-                { light: ambientLight, day: 0.34, night: 0.065 },
-                { light: hemiLight, day: 0.24, night: 0.11 }
+                { light: ambientLight, day: 0.34, night: 0.025 },
+                { light: hemiLight, day: 0.24, night: 0.045 }
             ];
             // окно/солнце уже в сцене — соберём PointLight/Directional у окна ниже через tag
             scene.traverse(function (obj) {
@@ -4097,14 +4097,14 @@
                     // Небольшая базовая видимость полотна ночью: светильники
                     // направлены вниз и не должны превращать потолок в чёрную дыру.
                     ceilMat.emissive.setHex(isNight ? 0x454545 : 0x000000);
-                    ceilMat.emissiveIntensity = isNight ? 0.24 : 0;
+                    ceilMat.emissiveIntensity = isNight ? 0.055 : 0;
                 }
                 // Ткань штор сохраняет читаемый цвет даже вдали от светильников.
                 curtainMeshes.forEach(function (mesh) {
                     const material = mesh && mesh.material;
                     if (material && material.emissive) {
                         material.emissive.setHex(isNight ? 0x29231d : 0x000000);
-                        material.emissiveIntensity = isNight ? 0.38 : 0;
+                        material.emissiveIntensity = isNight ? 0.065 : 0;
                         material.needsUpdate = true;
                     }
                 });
