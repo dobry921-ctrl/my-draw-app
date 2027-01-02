@@ -1012,7 +1012,7 @@
             // резко увеличивает число обрабатываемых пикселей без заметной пользы.
             let _dprTarget = isMobile3d
                 ? Math.min(window.devicePixelRatio || 1, 2.0)
-                : Math.min(window.devicePixelRatio || 1, 1.35);
+                : Math.min(window.devicePixelRatio || 1, 1.5);
             renderer.setPixelRatio(_dprTarget);
             // Реальные тени от геометрии комнаты и мебели. Разрешение адаптировано под Telegram/WebGL.
             renderer.shadowMap.enabled = true;
@@ -6215,7 +6215,7 @@ async function captureCeilingPhotoForKP() {
             // Десктоп: bloom + vignette (+ FXAA дешёвый, dithering на всех)
             // Мобилка: bloom + vignette + FXAA (MSAA выключен)
             // Очень слабые/маленькие экраны — без поста
-            const usePost = !isMobile3d; // на телефонах прямой рендер без bloom/FXAA: не размываем базовый кадр
+            const usePost = false; // интерактивная сцена рендерится напрямую: MSAA остаётся, тяжёлая многоступенчатая постобработка отключена ради FPS и чёткости
             post = usePost ? createPost(W, H) : null;
 
             function renderFrame() {
@@ -6337,7 +6337,7 @@ async function captureCeilingPhotoForKP() {
             // Адаптивный DPR (ТЗ P1-5)
             let _fpsAccum = 0, _fpsFrames = 0, _dprLastChange = 0;
             const _dprMin = isMobile3d ? Math.min(_dprTarget, 1.5) : 1.0;
-            const _dprMax = isMobile3d ? Math.min(window.devicePixelRatio || 1, 2.0) : Math.min(window.devicePixelRatio || 1, 1.35);
+            const _dprMax = isMobile3d ? Math.min(window.devicePixelRatio || 1, 2.0) : Math.min(window.devicePixelRatio || 1, 1.5);
             const animate = () => {
                 if (window.DMPhotoModeActive) {
                     _threeAnim = null;
