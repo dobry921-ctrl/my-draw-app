@@ -1026,7 +1026,7 @@
             // Тонмаппинг: светящиеся полосы и споты перестают «выгорать» в белое
             if (THREE.ACESFilmicToneMapping) {
                 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-                renderer.toneMappingExposure = 1.12;
+                renderer.toneMappingExposure = 0.94;
             }
             try {
                 _maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1);
@@ -1484,7 +1484,7 @@
                 normalScale: usePbrFloor ? new THREE.Vector2(0.42, 0.42) : new THREE.Vector2(1, 1),
                 bumpMap: usePbrFloor ? null : floorTexActive,
                 bumpScale: 0.012,
-                envMapIntensity: usePbrFloor ? 1.05 : 0.28,
+                envMapIntensity: usePbrFloor ? 0.78 : 0.28,
                 side: THREE.FrontSide
             });
             const floorGeo = makeRoomPlaneGeometry(0, 0);
@@ -1549,7 +1549,7 @@
                 normalScale: pbrWallMaps ? new THREE.Vector2(0.38, 0.38) : new THREE.Vector2(1, 1),
                 bumpMap: pbrWallMaps ? null : wallTexture,
                 bumpScale: 0.0025,
-                envMapIntensity: pbrWallMaps ? 0.38 : 0.18,
+                envMapIntensity: pbrWallMaps ? 0.30 : 0.18,
                 side: THREE.DoubleSide,
                 polygonOffset: true,
                 polygonOffsetFactor: 1,
@@ -2675,8 +2675,8 @@
             scene.add(ambientLight);
             scene.add(hemiLight);
             const envLights = [
-                { light: ambientLight, day: 0.45, night: 0.04 },
-                { light: hemiLight, day: 0.3, night: 0.02 }
+                { light: ambientLight, day: 0.34, night: 0.11 },
+                { light: hemiLight, day: 0.24, night: 0.09 }
             ];
             // окно/солнце уже в сцене — соберём PointLight/Directional у окна ниже через tag
             scene.traverse(function (obj) {
@@ -2719,7 +2719,7 @@
                     v.mat.needsUpdate = true;
                 });
                 ceilReflectMats.forEach(function (m) {
-                    if (m.envMapIntensity !== undefined) m.envMapIntensity = isNight ? 0.25 : 0.95;
+                    if (m.envMapIntensity !== undefined) m.envMapIntensity = isNight ? 0.32 : 0.78;
                     else if (m.reflectivity !== undefined) m.reflectivity = isNight ? 0.09 : 0.15;
                     m.needsUpdate = true;
                 });
@@ -4096,7 +4096,7 @@
                     ceilMat.emissiveIntensity = 0;
                 }
                 if (active) {
-                    ceilMat.color.copy(ceilingBaseColor).multiplyScalar(0.82);
+                    ceilMat.color.copy(ceilingBaseColor).multiplyScalar(0.97);
                 } else {
                     ceilMat.color.copy(ceilingBaseColor);
                 }
@@ -6010,7 +6010,7 @@ async function captureCeilingPhotoForKP() {
                 if (ceilMat && isGlossyCeil) {
                     ceilMat.envMap = _cubeRT.texture;
                     // PhysicalMaterial: envMapIntensity вместо Phong reflectivity
-                    ceilMat.envMapIntensity = isNight ? 0.25 : 0.95;
+                    ceilMat.envMapIntensity = isNight ? 0.32 : 0.78;
                     ceilMat.needsUpdate = true;
                     ceilReflectMats.push(ceilMat);
                 }
