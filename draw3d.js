@@ -980,8 +980,7 @@
             const roomH = Math.max(2.2, Math.min(4.0, roomHeightM || 2.7)); // высота потолка, м
 
             const scene = new THREE.Scene();
-            // Светлый нейтральный фон вместо чёрной пустоты вокруг интерьера.
-            scene.background = new THREE.Color(0xcbd4df);
+            scene.background = new THREE.Color(0x1a1a1a);
 
             const camera = new THREE.PerspectiveCamera(60, W / H, 0.08, 80);
             camera.position.set(0, 0.35, 0);
@@ -1021,13 +1020,13 @@
             // Комната и мебель статичны: тени считаем один раз при сборке сцены.
             // Камера и режимы света могут меняться без повторного рендера shadow map.
             renderer.shadowMap.autoUpdate = false;
-            renderer.setClearColor(0xcbd4df, 1);
+            renderer.setClearColor(0x1a1a1a, 1);
             if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
             if (renderer.outputColorSpace !== undefined) renderer.outputColorSpace = THREE.SRGBColorSpace;
             // Тонмаппинг: светящиеся полосы и споты перестают «выгорать» в белое
             if (THREE.ACESFilmicToneMapping) {
                 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-                renderer.toneMappingExposure = 1.18;
+                renderer.toneMappingExposure = 1.12;
             }
             try {
                 _maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1);
@@ -1052,10 +1051,7 @@
                     pbrLoader.loadAsync(pbrRoot + 'wall-arm.jpg'),
                     pbrLoader.loadAsync(pbrRoot + 'wall-normal.jpg'),
                     pbrLoader.loadAsync(pbrRoot + 'environment-day.jpg'),
-                    pbrLoader.loadAsync(pbrRoot + 'environment-night.jpg'),
-                    pbrLoader.loadAsync('./scene-engine/room-assets/textures/plaster-color.png'),
-                    pbrLoader.loadAsync('./scene-engine/room-assets/textures/plaster-normal.png'),
-                    pbrLoader.loadAsync('./scene-engine/room-assets/textures/plaster-roughness.png')
+                    pbrLoader.loadAsync(pbrRoot + 'environment-night.jpg')
                 ]);
                 const floorAlbedo = loadedPbr[0];
                 const floorArm = loadedPbr[1];
@@ -1064,9 +1060,6 @@
                 const wallNormal = loadedPbr[4];
                 const envDaySource = loadedPbr[5];
                 const envNightSource = loadedPbr[6];
-                const wallAlbedo = loadedPbr[7];
-                const wallNormalMap = loadedPbr[8];
-                const wallRoughnessMap = loadedPbr[9];
                 function tunePbrTexture(texture, isColor) {
                     texture.wrapS = THREE.RepeatWrapping;
                     texture.wrapT = THREE.RepeatWrapping;
@@ -1078,15 +1071,15 @@
                     else if (!isColor && THREE.LinearEncoding !== undefined) texture.encoding = THREE.LinearEncoding;
                     texture.needsUpdate = true;
                 }
-                [floorAlbedo, floorArm, floorNormal, wallArm, wallNormal, wallAlbedo, wallNormalMap, wallRoughnessMap].forEach(function (t, i) {
-                    tunePbrTexture(t, i === 0 || i === 5);
+                [floorAlbedo, floorArm, floorNormal, wallArm, wallNormal].forEach(function (t, i) {
+                    tunePbrTexture(t, i === 0);
                 });
                 floorAlbedo.userData = floorAlbedo.userData || {};
                 // 1.5 m repeat gives a believable board scale in rooms of different sizes.
                 floorAlbedo.userData.tileMetersX = 1.5;
                 floorAlbedo.userData.tileMetersZ = 1.5;
                 pbrFloorMaps = { albedo: floorAlbedo, arm: floorArm, normal: floorNormal };
-                pbrWallMaps = { albedo: wallAlbedo, ao: wallArm, normal: wallNormalMap, roughness: wallRoughnessMap };
+                pbrWallMaps = { arm: wallArm, normal: wallNormal };
 
                 envDaySource.mapping = THREE.EquirectangularReflectionMapping;
                 envNightSource.mapping = THREE.EquirectangularReflectionMapping;
@@ -1541,16 +1534,15 @@
             wallTexture.wrapS = THREE.RepeatWrapping;
             wallTexture.wrapT = THREE.RepeatWrapping;
             const wallMat = new THREE.MeshStandardMaterial({
-                // Фактическая PBR-штукатурка вместо почти плоской серой заливки.
-                map: pbrWallMaps ? pbrWallMaps.albedo : wallTexture,
-                color: preferredWallColor ? parseInt(String(preferredWallColor).replace('#', ''), 16) : (pbrWallMaps ? 0xffffff : 0xc8cacd),
+                map: wallTexture,
+                color: preferredWallColor ? parseInt(String(preferredWallColor).replace('#', ''), 16) : 0xc8cacd,
                 // Штукатурка тоже диэлектрик. ARM-карта используется только
                 // для AO (R) и шероховатости (G), без ложного металлического блеска.
                 roughness: pbrWallMaps ? 1.0 : 0.94,
                 metalness: 0.0,
-                roughnessMap: pbrWallMaps ? pbrWallMaps.roughness : null,
+                roughnessMap: pbrWallMaps ? pbrWallMaps.arm : null,
                 metalnessMap: null,
-                aoMap: pbrWallMaps ? pbrWallMaps.ao : null,
+                aoMap: pbrWallMaps ? pbrWallMaps.arm : null,
                 aoMapIntensity: pbrWallMaps ? 0.5 : 1.0,
                 normalMap: pbrWallMaps ? pbrWallMaps.normal : null,
                 // Более читаемая фактура штукатурки без пластикового блеска.
@@ -2609,7 +2601,7 @@
                 // давало «прожекторную» засветку именно на дальней стене. Слегка
                 // разворачиваем луч вдоль стены (косой, «предзакатный» свет) —
                 // так свет падает по диагонали и по полу, а не бьёт плашмя в стену.
-                const sun = new THREE.DirectionalLight(0xffe6cf, 0.62);
+                const sun = new THREE.DirectionalLight(0xffe0c0, 0.14);
                 sun.position.set(mx + nx * 4, winY + 1.5, mz + nz * 4);
                 sun.target.position.set(mx - nx * 1.3 + tx * 1.7, 0.3, mz - nz * 1.3 + tz * 1.7);
                 // Один солнечный источник от окна создаёт тени; остальные окна остаются fill-light.
@@ -2627,9 +2619,9 @@
                 sun.shadow.radius = isMobile3d ? 2 : 3;
                 scene.add(sun);
                 scene.add(sun.target);
-                const wl = addEnvPointLight(0xffdfbd, 0.24, 5.5, 1.8);
+                const wl = addEnvPointLight(0xffd8a8, 0.14, 4.5, 1.8);
                 if (wl) wl.position.set(mx + nx * 0.3, winY, mz + nz * 0.3);
-                const floorSpot = addEnvPointLight(0xffd8b0, 0.13, 3.6, 2);
+                const floorSpot = addEnvPointLight(0xffd0a0, 0.08, 2.8, 2);
                 if (floorSpot) floorSpot.position.set(mx - nx * 0.9, 0.35, mz - nz * 0.9);
                 windowDayLightsAll.push(sun, wl, floorSpot);
               }
@@ -2678,13 +2670,13 @@
             }
 
             // Дневной общий свет (для режима Ночь гасим)
-            const ambientLight = new THREE.AmbientLight(0x8c929d, 0.42);
-            const hemiLight = new THREE.HemisphereLight(0xfff3e5, 0x5b5148, 0.68);
+            const ambientLight = new THREE.AmbientLight(0x6a6a78, 0.28);
+            const hemiLight = new THREE.HemisphereLight(0xfff0e0, 0x2a2830, 0.42);
             scene.add(ambientLight);
             scene.add(hemiLight);
             const envLights = [
-                { light: ambientLight, day: 0.42, night: 0.035 },
-                { light: hemiLight, day: 0.68, night: 0.025 }
+                { light: ambientLight, day: 0.45, night: 0.04 },
+                { light: hemiLight, day: 0.3, night: 0.02 }
             ];
             // окно/солнце уже в сцене — соберём PointLight/Directional у окна ниже через tag
             scene.traverse(function (obj) {
@@ -2718,7 +2710,7 @@
                 envLights.forEach(function (e) {
                     if (e.light) e.light.intensity = isNight ? e.night : e.day;
                 });
-                scene.background = new THREE.Color(isNight ? 0x101722 : 0xcbd4df);
+                scene.background = new THREE.Color(isNight ? 0x050508 : 0x1a1a1a);
                 if (pbrEnvDay && pbrEnvNight) scene.environment = isNight ? pbrEnvNight : pbrEnvDay;
                 // Вид за окном тоже должен соответствовать времени суток —
                 // иначе снаружи всегда закат, даже когда в комнате ночь
@@ -3669,9 +3661,6 @@
                 table: 'seoul-coffee-table.glb',
                 rug: 'seoul-rug.glb',
                 tv: 'seoul-tv-console.glb',
-                plant: 'seoul-plant.glb',
-                floorLamp: 'seoul-floor-lamp.glb',
-                sideTable: 'seoul-side-table.glb',
                 painting: 'wall-art.png',
                 tvAd: 'tv-ad.jpg'
             };
@@ -3880,7 +3869,7 @@
                 const sofaW = Math.min(2.1, Math.max(1.2, edge.len * 0.6));
                 const depth = 0.85;
 
-                var models = { sofa: null, table: null, rug: null, tv: null, plant: null, floorLamp: null, sideTable: null };
+                var models = { sofa: null, table: null, rug: null, tv: null };
                 var paintingTex = null, tvAdTex = null;
                 try {
                     showToast('Загрузка мебели…', 2000);
@@ -3901,9 +3890,6 @@
                         loadSceneFurniture('table'),
                         loadSceneFurniture('rug'),
                         loadSceneFurniture('tv'),
-                        loadSceneFurniture('plant'),
-                        loadSceneFurniture('floorLamp'),
-                        loadSceneFurniture('sideTable'),
                         loadTextureWithFallback(ASSET_NAMES.painting),
                         loadTextureWithFallback(ASSET_NAMES.tvAd)
                     ]);
@@ -3911,21 +3897,17 @@
                     if (results[1].status === 'fulfilled') models.table = results[1].value;
                     if (results[2].status === 'fulfilled') models.rug = results[2].value;
                     if (results[3].status === 'fulfilled') models.tv = results[3].value;
-                    if (results[4].status === 'fulfilled') models.plant = results[4].value;
-                    if (results[5].status === 'fulfilled') models.floorLamp = results[5].value;
-                    if (results[6].status === 'fulfilled') models.sideTable = results[6].value;
-                    if (results[7].status === 'fulfilled') paintingTex = results[7].value;
-                    if (results[8].status === 'fulfilled') tvAdTex = results[8].value;
+                    if (results[4].status === 'fulfilled') paintingTex = results[4].value;
+                    if (results[5].status === 'fulfilled') tvAdTex = results[5].value;
                     console.log('Furniture GLB:', {
                         sofa: !!models.sofa, table: !!models.table, rug: !!models.rug, tv: !!models.tv,
-                        plant: !!models.plant, floorLamp: !!models.floorLamp, sideTable: !!models.sideTable,
                         painting: !!paintingTex, tvAd: !!tvAdTex
                     });
-                    var loadedN = [models.sofa, models.table, models.rug, models.tv, models.plant, models.floorLamp, models.sideTable].filter(Boolean).length;
+                    var loadedN = [models.sofa, models.table, models.rug, models.tv].filter(Boolean).length;
                     if (loadedN === 0) {
                         showToast('Мебель не загрузилась (проверьте models/*.glb)', 4000);
                     } else {
-                        showToast('Мебель и декор: ' + loadedN + '/7', 1800);
+                        showToast('Мебель: ' + loadedN + '/4', 1800);
                     }
                 } catch (eLoad) {
                     console.warn('Furniture load error', eLoad);
@@ -4068,55 +4050,6 @@
                         }
                     })();
                 })();
-
-                // Декор добавляет комнате жилой масштаб, но размещается только внутри контура.
-                // Растение ставим в наиболее удалённый угол, чтобы не перекрывать основной проход.
-                if (models.plant) {
-                    try {
-                        var plantSpot = null;
-                        roomContour.forEach(function (p) {
-                            var px = p.x + (0 - p.x) * 0.16;
-                            var pz = p.z + (0 - p.z) * 0.16;
-                            if (!insidePoly(px, pz)) return;
-                            var pd = Math.hypot(px - midX, pz - midZ);
-                            if (!plantSpot || pd > plantSpot.d) plantSpot = { x: px, z: pz, d: pd };
-                        });
-                        if (plantSpot) {
-                            var plantRoot = prepareModel(models.plant, 0.58, 0.58, 1.12);
-                            plantRoot.position.set(plantSpot.x, 0, plantSpot.z);
-                            snapObjectToFloor(plantRoot);
-                            furnitureGroup.add(plantRoot);
-                        }
-                    } catch (ePlant) { console.warn('plant place', ePlant); }
-                }
-
-                // Приставной столик и торшер — рядом с диваном, только если точки внутри комнаты.
-                var sofaSideX = midX + nx * (depth / 2 + 0.12);
-                var sofaSideZ = midZ + nz * (depth / 2 + 0.12);
-                if (models.sideTable) {
-                    try {
-                        var sideTableX = sofaSideX + ux * (sofaW * 0.5 + 0.22);
-                        var sideTableZ = sofaSideZ + uz * (sofaW * 0.5 + 0.22);
-                        if (insidePoly(sideTableX, sideTableZ)) {
-                            var sideTableRoot = prepareModel(models.sideTable, 0.44, 0.44, 0.48);
-                            sideTableRoot.position.set(sideTableX, 0, sideTableZ);
-                            snapObjectToFloor(sideTableRoot);
-                            furnitureGroup.add(sideTableRoot);
-                        }
-                    } catch (eSideTable) { console.warn('side table place', eSideTable); }
-                }
-                if (models.floorLamp) {
-                    try {
-                        var lampX = sofaSideX - ux * (sofaW * 0.5 + 0.28);
-                        var lampZ = sofaSideZ - uz * (sofaW * 0.5 + 0.28);
-                        if (insidePoly(lampX, lampZ)) {
-                            var lampRoot = prepareModel(models.floorLamp, 0.46, 0.46, 1.48);
-                            lampRoot.position.set(lampX, 0, lampZ);
-                            snapObjectToFloor(lampRoot);
-                            furnitureGroup.add(lampRoot);
-                        }
-                    } catch (eLamp) { console.warn('floor lamp place', eLamp); }
-                }
 
                 if (typeof invalidate === 'function') invalidate();
             }
