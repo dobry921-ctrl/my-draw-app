@@ -2675,8 +2675,8 @@
             scene.add(ambientLight);
             scene.add(hemiLight);
             const envLights = [
-                { light: ambientLight, day: 0.34, night: 0.025 },
-                { light: hemiLight, day: 0.24, night: 0.045 }
+                { light: ambientLight, day: 0.34, night: 0.012 },
+                { light: hemiLight, day: 0.24, night: 0.02 }
             ];
             // окно/солнце уже в сцене — соберём PointLight/Directional у окна ниже через tag
             scene.traverse(function (obj) {
@@ -2711,7 +2711,10 @@
                     if (e.light) e.light.intensity = isNight ? e.night : e.day;
                 });
                 scene.background = new THREE.Color(isNight ? 0x050508 : 0x1a1a1a);
-                if (pbrEnvDay && pbrEnvNight) scene.environment = isNight ? pbrEnvNight : pbrEnvDay;
+                // Ночная HDRI-карта содержит слишком много фоновой яркости и освещает
+                // всю комнату независимо от выключенных светильников. Ночью отключаем
+                // image-based fill; локальные светильники остаются отдельными источниками.
+                if (pbrEnvDay) scene.environment = isNight ? null : pbrEnvDay;
                 // Вид за окном тоже должен соответствовать времени суток —
                 // иначе снаружи всегда закат, даже когда в комнате ночь
                 viewMatsList.forEach(function (v) {
@@ -4097,14 +4100,14 @@
                     // Небольшая базовая видимость полотна ночью: светильники
                     // направлены вниз и не должны превращать потолок в чёрную дыру.
                     ceilMat.emissive.setHex(isNight ? 0x454545 : 0x000000);
-                    ceilMat.emissiveIntensity = isNight ? 0.055 : 0;
+                    ceilMat.emissiveIntensity = isNight ? 0.025 : 0;
                 }
                 // Ткань штор сохраняет читаемый цвет даже вдали от светильников.
                 curtainMeshes.forEach(function (mesh) {
                     const material = mesh && mesh.material;
                     if (material && material.emissive) {
                         material.emissive.setHex(isNight ? 0x29231d : 0x000000);
-                        material.emissiveIntensity = isNight ? 0.065 : 0;
+                        material.emissiveIntensity = isNight ? 0.025 : 0;
                         material.needsUpdate = true;
                     }
                 });
