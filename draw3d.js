@@ -2675,8 +2675,8 @@
             scene.add(ambientLight);
             scene.add(hemiLight);
             const envLights = [
-                { light: ambientLight, day: 0.34, night: 0.015 },
-                { light: hemiLight, day: 0.24, night: 0.025 }
+                { light: ambientLight, day: 0.34, night: 0.065 },
+                { light: hemiLight, day: 0.24, night: 0.11 }
             ];
             // окно/солнце уже в сцене — соберём PointLight/Directional у окна ниже через tag
             scene.traverse(function (obj) {
@@ -2970,6 +2970,8 @@
                 const hangBot = 0.1;
                 const mat = new THREE.MeshLambertMaterial({
                     color: opts.color || 0xc4b5a0,
+                    emissive: 0x29231d,
+                    emissiveIntensity: 0,
                     side: THREE.DoubleSide
                 });
 
@@ -4092,9 +4094,20 @@
                 // Полотно не является источником света. Ночью при включённых
                 // светильниках делаем его нейтральным светло-серым, без эмиссии.
                 if (ceilMat.emissive) {
-                    ceilMat.emissive.setHex(0x000000);
-                    ceilMat.emissiveIntensity = 0;
+                    // Небольшая базовая видимость полотна ночью: светильники
+                    // направлены вниз и не должны превращать потолок в чёрную дыру.
+                    ceilMat.emissive.setHex(isNight ? 0x454545 : 0x000000);
+                    ceilMat.emissiveIntensity = isNight ? 0.24 : 0;
                 }
+                // Ткань штор сохраняет читаемый цвет даже вдали от светильников.
+                curtainMeshes.forEach(function (mesh) {
+                    const material = mesh && mesh.material;
+                    if (material && material.emissive) {
+                        material.emissive.setHex(isNight ? 0x29231d : 0x000000);
+                        material.emissiveIntensity = isNight ? 0.38 : 0;
+                        material.needsUpdate = true;
+                    }
+                });
                 if (active) {
                     ceilMat.color.copy(ceilingBaseColor).multiplyScalar(0.97);
                 } else {
