@@ -4743,6 +4743,9 @@
             };
             let presentationRestorePreset = 'day';
             lightPanel.appendChild(presentationButton);
+            // Кнопка должна быть сразу под заголовком панели, а не в самом низу
+            // длинного списка настроек, где её легко не заметить.
+            lightPanel.insertBefore(presentationButton, lightPanel.children[1] || null);
 
             window._dobryApplyScenePreset = applyDobryPreset;
             // Use a preset selected in the welcome/gallery only for the visualization.
@@ -4795,6 +4798,15 @@
                         }
                     } catch (eSync) {}
                 }
+
+                var presentationQuickBtn = mkIconBtn('🎬', 'Показать потолок', true);
+                presentationQuickBtn.onclick = function (e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (presentationButton) presentationButton.click();
+                };
+                presentationQuickBtn.style.background = 'rgba(20,105,125,0.94)';
+                bar.appendChild(presentationQuickBtn);
 
                 var dayIcon = mkIconBtn(isNight ? '☀️' : '🌙', isNight ? 'Включить день' : 'Включить ночь', false);
                 var lightIcon = mkIconBtn(
